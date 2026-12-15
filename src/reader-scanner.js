@@ -1,0 +1,421 @@
+import {TextSourceGenerator} from "yomitan/js/dom/text-source-generator.js";
+import {TextScanner} from "yomitan/js/language/text-scanner.js";
+import {createHybridApplication} from "./chrome-shim.js";
+
+const HIGHLIGHT_CONTAINER_ID = "yomitan-zotero-highlight-layer";
+
+function getScreenAnchorRect(win, mainWindow, rects) {
+  if (!rects || rects.length === 0) {
+    return {
+      left: (mainWindow?.mozInnerScreenX || 0) + 120,
+      top: (mainWindow?.mozInnerScreenY || 0) + 120,
+      right: (mainWindow?.mozInnerScreenX || 0) + 160,
+      bottom: (mainWindow?.mozInnerScreenY || 0) + 140,
+    };
+  }
+  let minLeft = Infinity;
+  let minTop = Infinity;
+  let maxRight = -Infinity;
+  let maxBottom = -Infinity;
+  for (const r of rects) {
+    if (r.width === 0 && r.height === 0) continue;
+    if (r.left < minLeft) minLeft = r.left;
+    if (r.top < minTop) minTop = r.top;
+    if (r.right > maxRight) maxRight = r.right;
+    if (r.bottom > maxBottom) maxBottom = r.bottom;
+  }
+  if (!Number.isFinite(minLeft)) {
+    const first = rects[0];
+    minLeft = first.left;
+    minTop = first.top;
+    maxRight = first.right;
+    maxBottom = first.bottom;
+  }
+
+  let offsetX = 0;
+  let offsetY = 0;
+  let cur = win;
+  while (cur && cur !== mainWindow) {
+    let frameEl = null;
+    try {
+      frameEl = cur.frameElement;
+    } catch {
+      break;
+    }
+    if (!frameEl) break;
+    const frameRect = frameEl.getBoundingClientRect();
+    offsetX += frameRect.left;
+    offsetY += frameRect.top;
+    cur = cur.parent;
+  }
+
+  const screenBaseX = typeof mainWindow?.mozInnerScreenX === "number" ? mainWindow.mozInnerScreenX : 0;
+  const screenBaseY = typeof mainWindow?.mozInnerScreenY === "number" ? mainWindow.mozInnerScreenY : 0;
+
+  return {
+    left: screenBaseX + offsetX + minLeft,
+    top: screenBaseY + offsetY + minTop,
+    right: screenBaseX + offsetX + maxRight,
+    bottom: screenBaseY + offsetY + maxBottom,
+  };
+}
+
+function createHighlightOverlay(doc) {
+  let layer = null;
+
+  function ensureLayer() {
+    if (layer && layer.isConnected) return layer;
+    layer = doc.getElementById(HIGHLIGHT_CONTAINER_ID);
+    if (!layer) {
+      layer = doc.createElement("div");
+      layer.id = HIGHLIGHT_CONTAINER_ID;
+      layer.style.cssText = [
+        "position: fixed",
+        "inset: 0",
+        "pointer-events: none",
+        "z-index: 2147483640",
+        "overflow: visible",
+      ].join(";");
+      (doc.body || doc.documentElement)?.appendChild(layer);
+    }
+    return layer;
+  }
+
+  function show(rects) {
+    clear();
+    if (!rects || rects.length === 0) return;
+    const container = ensureLayer();
+    if (!container) return;
+    for (const r of rects) {
+      if (r.width <= 0 || r.height <= 0) continue;
+      const box = doc.createElement("div");
+      box.className = "yomitan-zotero-highlight-box";
+      box.style.cssText = [
+        "position: fixed",
+        `left: ${r.left}px`,
+        `top: ${r.top}px`,
+        `width: ${r.width}px`,
+        `height: ${r.height}px`,
+        "background: rgba(255, 213, 79, 0.36)",
+        "border-bottom: 2px solid rgba(245, 158, 11, 0.9)",
+        "border-radius: 2px",
+        "box-sizing: border-box",
+        "pointer-events: none",
+      ].join(";");
+      container.appendChild(box);
+    }
+  }
+
+  function clear() {
+    if (layer && layer.isConnected) {
+      layer.replaceChildren();
+    }
+  }
+
+  function destroy() {
+    if (layer && layer.isConnected) {
+      layer.remove();
+    }
+    layer = null;
+  }
+
+  return {show, clear, destroy};
+}
+
+function normalizeScanningOptions(options) {
+  const scanning = options.scanning;
+  return {
+    inputs: scanning.inputs,
+    deepContentScan: scanning.deepDomScan,
+    normalizeCssZoom: false,
+    // Keep visual highlighting in our non-destructive overlay so Shift+Hover never triggers Zotero's annotation popup.
+    selectText: false,
+    delay: scanning.delay,
+    touchInputEnabled: scanning.touchInputEnabled,
+    pointerEventsEnabled: scanning.pointerEventsEnabled,
+    scanLength: scanning.length,
+    layoutAwareScan: scanning.layoutAwareScan,
+    preventMiddleMouseOnPage: Boolean(scanning.preventMiddleMouse?.onWebPages),
+    preventMiddleMouseOnTextHover: Boolean(scanning.preventMiddleMouse?.onTextHover),
+    preventBackForwardOnPage: false,
+    preventBackForwardOnTextHover: false,
+    matchTypePrefix: Boolean(scanning.matchTypePrefix),
+    sentenceParsingOptions: options.sentenceParsing,
+    scanWithoutMousemove: scanning.scanWithoutMousemove,
+    scanOnDoubleClick: Boolean(scanning.scanOnDoubleClick),
+    scanResolution: scanning.scanResolution,
+  };
+}
+
+function isEditableTarget(target) {
+  if (!target || target.nodeType !== 1) return false;
+  const tag = String(target.tagName || "").toUpperCase();
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+  return Boolean(target.isContentEditable);
+}
+
+function isScanInputPointerDown(event, options) {
+  const inputs = options?.scanning?.inputs;
+  if (!Array.isArray(inputs) || inputs.length === 0) {
+    return Boolean(event.shiftKey);
+  }
+  const mouseToken = `mouse${event.button}`;
+  for (const input of inputs) {
+    if (!input?.types?.mouse) continue;
+    const include = String(input.include || "")
+      .split(/[,;\s]+/)
+      .map((t) => t.trim().toLowerCase())
+      .filter(Boolean);
+    if (include.length === 0) continue;
+    for (const token of include) {
+      if (token === mouseToken) return true;
+      if (token === "shift" && event.shiftKey) return true;
+      if (token === "alt" && event.altKey) return true;
+      if (token === "ctrl" && event.ctrlKey) return true;
+      if (token === "meta" && event.metaKey) return true;
+    }
+  }
+  return false;
+}
+
+async function attachReaderWindow(bridge) {
+  const {host, mainWindow, reader = null, readerType = "reader"} = bridge;
+  if (window.__yomitanReaderAttached) return window.__yomitanReaderAttached;
+
+  const tabId = host.allocateTabId();
+  function getReaderContext() {
+    const meta = host.getReaderMetadata?.(reader, readerType, document.title || "") || {
+      url: `zotero://${readerType}`,
+      documentTitle: document.title || "",
+    };
+    return {
+      optionsContext: {depth: 0, url: meta.url},
+      detail: {documentTitle: meta.documentTitle},
+    };
+  }
+  const {application, api} = await createHybridApplication(host, {
+    role: "reader",
+    tabId,
+    frameId: 0,
+    win: window,
+  });
+
+  const highlight = createHighlightOverlay(document);
+  const clearHighlight = () => highlight.clear();
+  const textSourceGenerator = new TextSourceGenerator();
+  const textScanner = new TextScanner({
+    api,
+    node: window,
+    getSearchContext: () => getReaderContext(),
+    searchTerms: true,
+    searchKanji: true,
+    textSourceGenerator,
+    browser: "firefox",
+  });
+
+  let currentOptions = null;
+  let autoHideTimer = null;
+  const debugState = {events: [], errors: []};
+
+  function cancelAutoHideTimer() {
+    if (autoHideTimer !== null) {
+      window.clearTimeout(autoHideTimer);
+      autoHideTimer = null;
+    }
+  }
+
+  async function applyOptions() {
+    const {optionsContext} = getReaderContext();
+    currentOptions = await api.optionsGet(optionsContext);
+    textScanner.language = currentOptions.general.language;
+    textScanner.setOptions(normalizeScanningOptions(currentOptions));
+    textScanner.setEnabled(Boolean(currentOptions.general.enable));
+  }
+
+  textScanner.on("searchSuccess", ({type, dictionaryEntries, sentence, textSource, optionsContext: ctx, detail, pageTheme}) => {
+    cancelAutoHideTimer();
+    debugState.events.push({event: "searchSuccess", type, count: dictionaryEntries.length, query: textSource.text()});
+    const rects = textSource.getRects().map((r) => ({
+      left: r.left,
+      top: r.top,
+      right: r.right,
+      bottom: r.bottom,
+      width: r.width,
+      height: r.height,
+    }));
+
+    if (!currentOptions || currentOptions.scanning.selectText !== false) {
+      highlight.show(rects);
+    }
+
+    const query = textSource.text();
+    const anchorRect = getScreenAnchorRect(window, mainWindow, rects);
+    let writingMode = "horizontal-tb";
+    try {
+      writingMode = textSource.getWritingMode?.() || "horizontal-tb";
+    } catch {}
+    const fallbackCtx = getReaderContext().optionsContext;
+    const effectiveCtx = ctx || fallbackCtx;
+    const effectivePageTheme = pageTheme === "dark" || pageTheme === "light"
+      ? pageTheme
+      : (host.getEffectiveTheme?.(mainWindow) || "light");
+    const details = {
+      focus: false,
+      historyMode: "clear",
+      params: {type, query, wildcards: "off"},
+      state: {
+        focusEntry: 0,
+        optionsContext: effectiveCtx,
+        url: effectiveCtx.url,
+        pageTheme: effectivePageTheme,
+        ...(sentence !== null ? {sentence} : {}),
+        ...(detail?.documentTitle ? {documentTitle: detail.documentTitle} : {}),
+      },
+      content: {
+        contentOrigin: {tabId, frameId: 0},
+        dictionaryEntries,
+      },
+    };
+    host.showPopupContent(mainWindow, details, anchorRect, clearHighlight, {writingMode}).catch((err) => {
+      debugState.errors.push("showPopupContent: " + String(err) + " " + (err?.stack || ""));
+    });
+  });
+
+  textScanner.on("searchEmpty", () => {
+    debugState.events.push({event: "searchEmpty"});
+    if (currentOptions?.scanning?.autoHideResults) {
+      cancelAutoHideTimer();
+      const delay = Math.max(0, Number(currentOptions.scanning.hideDelay) || 0);
+      const hideNow = () => {
+        autoHideTimer = null;
+        highlight.clear();
+        host.hidePopupForWindow(mainWindow);
+      };
+      if (delay > 0) {
+        autoHideTimer = window.setTimeout(hideNow, delay);
+      } else {
+        hideNow();
+      }
+    }
+  });
+
+  textScanner.on("searchError", ({error}) => {
+    debugState.errors.push("searchError: " + String(error) + " " + (error?.stack || ""));
+  });
+
+  textScanner.on("clear", () => {
+    cancelAutoHideTimer();
+    highlight.clear();
+    host.hidePopupForWindow(mainWindow);
+  });
+
+  textScanner.prepare();
+  await applyOptions();
+  application.ready();
+
+  application.on("optionsUpdated", () => {
+    void applyOptions();
+  });
+  application.on("databaseUpdated", () => {
+    void applyOptions();
+  });
+
+  function lookupCurrentSelection() {
+    const selection = window.getSelection();
+    const rawText = selection ? selection.toString() : "";
+    const text = host.normalizeLookupText ? host.normalizeLookupText(rawText) : rawText.trim();
+    if (!text) return false;
+    const rects = [];
+    if (selection.rangeCount > 0) {
+      for (const r of selection.getRangeAt(0).getClientRects()) {
+        rects.push({left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height});
+      }
+    }
+    const anchorRect = getScreenAnchorRect(window, mainWindow, rects);
+    const {optionsContext, detail} = getReaderContext();
+    void host.lookupTextInPopup(mainWindow, text, anchorRect, {
+      optionsContext,
+      documentTitle: detail.documentTitle,
+      pageTheme: host.getEffectiveTheme?.(mainWindow),
+    });
+    return true;
+  }
+
+  function resetTransientState() {
+    cancelAutoHideTimer();
+    highlight.clear();
+    try { textScanner._scanTimerClear?.(); } catch {}
+  }
+
+  function onPointerDown(event) {
+    if (!isScanInputPointerDown(event, currentOptions)) {
+      highlight.clear();
+      host.hidePopupForWindow(mainWindow);
+    }
+  }
+
+  function onKeyDown(event) {
+    if (event.key === "Escape") {
+      highlight.clear();
+      host.hidePopupForWindow(mainWindow);
+      return;
+    }
+    if (isEditableTarget(event.target)) return;
+    // Alt+Y or Ctrl/Cmd+Shift+Y triggers selected text lookup in PDF/EPUB/snapshot.
+    if (
+      (event.altKey && !event.ctrlKey && !event.metaKey && event.code === "KeyY") ||
+      ((event.ctrlKey || event.metaKey) && event.shiftKey && event.code === "KeyY")
+    ) {
+      if (lookupCurrentSelection()) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }
+  }
+
+  function onScroll() {
+    highlight.clear();
+  }
+
+  window.addEventListener("pointerdown", onPointerDown, true);
+  window.addEventListener("keydown", onKeyDown, true);
+  window.addEventListener("scroll", onScroll, true);
+
+  function cleanup() {
+    cancelAutoHideTimer();
+    textScanner.setEnabled(false);
+    highlight.destroy();
+    window.removeEventListener("pointerdown", onPointerDown, true);
+    window.removeEventListener("keydown", onKeyDown, true);
+    window.removeEventListener("scroll", onScroll, true);
+    delete window.__yomitanReaderAttached;
+  }
+
+  window.addEventListener("unload", cleanup, {once: true});
+
+  const handle = {
+    textScanner,
+    highlight,
+    debugState,
+    lookupCurrentSelection,
+    resetTransientState,
+    scanAt(clientX, clientY) {
+      const event = new window.PointerEvent("pointermove", {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+        shiftKey: true,
+        pointerType: "mouse",
+        isPrimary: true,
+      });
+      window.dispatchEvent(event);
+    },
+    cleanup,
+  };
+  window.__yomitanReaderAttached = handle;
+  host.registerReaderHandle?.(window, handle);
+  return handle;
+}
+
+window.__yomitanAttachReader = attachReaderWindow;

@@ -1,0 +1,8 @@
+/* Polish original Yomitan popup inside Zotero's floating XUL panel. */
+html, body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  color-scheme: light dark;
+}

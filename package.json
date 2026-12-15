@@ -1,0 +1,10 @@
+{
+  "name": "zotero-yomitan-plugin",
+  "license": "GPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "npm run build && node tests/zotero.mjs"
+  }
+}

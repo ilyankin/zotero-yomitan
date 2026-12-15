@@ -1,0 +1,39 @@
+# Normalize line endings to LF across macOS, Linux, and Windows
+* text=auto eol=lf
+
+# Source and config files
+*.js            text eol=lf diff=javascript
+*.mjs           text eol=lf diff=javascript
+*.cjs           text eol=lf diff=javascript
+*.json          text eol=lf
+*.css           text eol=lf diff=css
+*.html          text eol=lf diff=html
+*.xhtml         text eol=lf diff=html
+*.xml           text eol=lf diff=html
+*.svg           text eol=lf diff=html
+*.ftl           text eol=lf
+*.md            text eol=lf diff=markdown
+*.yml           text eol=lf
+*.yaml          text eol=lf
+*.sh            text eol=lf
+.gitignore      text eol=lf
+.gitattributes  text eol=lf
+.editorconfig   text eol=lf
+
+# Binary assets and packages (never run line-ending conversion or text diffs)
+*.xpi           binary
+*.zip           binary
+*.epub          binary
+*.pdf           binary
+*.png           binary
+*.jpg           binary
+*.jpeg          binary
+*.gif           binary
+*.webp          binary
+*.ico           binary
+*.woff          binary
+*.woff2         binary
+*.ttf           binary
+*.mp3           binary
+*.ogg           binary
+*.wav           binary

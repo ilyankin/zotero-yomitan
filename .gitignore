@@ -1,0 +1,34 @@
+# Build, vendor cache, and packaged artifacts
+.build/
+dist/
+*.xpi
+references/
+
+# Dependencies
+node_modules/
+
+# Logs and local env
+*.log
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.env
+.env.*
+!.env.example
+
+# Local Zotero / test profile artifacts
+zotero-cmd.json
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+
+# macOS and editors
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+.idea/
+*.swp
+*.swo
+*~
