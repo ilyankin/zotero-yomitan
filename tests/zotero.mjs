@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {execFileSync, spawn} from "node:child_process";
 import {existsSync} from "node:fs";
 import {cp, mkdir, mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
+import http from "node:http";
 import {join, resolve} from "node:path";
 
 const zipBin = existsSync("/usr/bin/zip") ? "/usr/bin/zip" : "zip";
@@ -123,6 +124,117 @@ const driverManifest = {
   },
 };
 await writeFile(join(root, "driver", "manifest.json"), JSON.stringify(driverManifest));
+const mockStats = {
+  optionsCount: 0,
+  ankiOrigins: [],
+  ankiCookies: [],
+  ankiActions: [],
+  ankiKeys: [],
+  anonOrigins: [],
+  anonCookies: [],
+  localAudioCookies: [],
+};
+const slowTimers = new Set();
+const mockServer = http.createServer((req, res) => {
+  if (req.method === "OPTIONS") {
+    mockStats.optionsCount++;
+    res.writeHead(403);
+    res.end("Preflight should never be sent");
+    return;
+  }
+  const urlPath = (req.url || "/").split("?")[0];
+  if (urlPath === "/anki-redirect") {
+    res.writeHead(302, {Location: "/anki"});
+    res.end();
+    return;
+  }
+  if (urlPath === "/anki" && req.method === "POST") {
+    mockStats.ankiOrigins.push(req.headers.origin ?? null);
+    mockStats.ankiCookies.push(req.headers.cookie ?? null);
+    let raw = "";
+    req.setEncoding("utf8");
+    req.on("data", (chunk) => { raw += chunk; });
+    req.on("end", () => {
+      try {
+        const payload = JSON.parse(raw);
+        mockStats.ankiActions.push(payload.action);
+        mockStats.ankiKeys.push(payload.key ?? null);
+        let reply = null;
+        if (payload.action === "version") reply = 6;
+        else if (payload.action === "deckNames") reply = ["Default", "Japanese"];
+        else if (payload.action === "addNote") reply = 987654321;
+        res.writeHead(200, {"Content-Type": "application/json"});
+        res.end(JSON.stringify(reply));
+      } catch {
+        res.writeHead(400, {"Content-Type": "application/json"});
+        res.end(JSON.stringify({error: "bad json"}));
+      }
+    });
+    return;
+  }
+  if (urlPath === "/anon-audio") {
+    mockStats.anonOrigins.push(req.headers.origin ?? null);
+    mockStats.anonCookies.push(req.headers.cookie ?? null);
+    res.writeHead(200, {
+      "Content-Type": "audio/mpeg",
+      "Set-Cookie": "yomitan_test_cookie=leaked; Path=/",
+    });
+    res.end(Buffer.from("ID3mock-audio"));
+    return;
+  }
+  if (urlPath === "/local-audio") {
+    mockStats.localAudioCookies.push(req.headers.cookie ?? null);
+    res.writeHead(200, {"Content-Type": "audio/mpeg"});
+    res.end(Buffer.from("ID3local"));
+    return;
+  }
+  if (urlPath === "/redirect-ok") {
+    res.writeHead(302, {Location: "/anon-audio"});
+    res.end();
+    return;
+  }
+  if (urlPath === "/redirect-to-data") {
+    res.writeHead(302, {Location: "data:text/plain,blocked"});
+    res.end();
+    return;
+  }
+  if (urlPath === "/oversized") {
+    const big = Buffer.alloc(65536, 0x41);
+    res.writeHead(200, {
+      "Content-Type": "application/octet-stream",
+      "Content-Length": String(big.byteLength),
+    });
+    res.end(big);
+    return;
+  }
+  if (urlPath === "/echo-headers") {
+    res.writeHead(200, {"Content-Type": "application/json"});
+    res.end(JSON.stringify(req.headers));
+    return;
+  }
+  if (urlPath === "/slow") {
+    const t = setTimeout(() => {
+      slowTimers.delete(t);
+      if (!res.writableEnded) {
+        res.writeHead(200, {"Content-Type": "text/plain"});
+        res.end("too late");
+      }
+    }, 10000);
+    slowTimers.add(t);
+    req.on("close", () => {
+      clearTimeout(t);
+      slowTimers.delete(t);
+    });
+    return;
+  }
+  res.writeHead(404);
+  res.end("Not Found");
+});
+
+await new Promise((resolveListen) => mockServer.listen(0, "127.0.0.1", resolveListen));
+const mockPort = mockServer.address().port;
+const mockHttpBase = `http://127.0.0.1:${mockPort}`;
+
 const driverCode = await readFile("tests/driver.js", "utf8");
 await writeFile(
   join(root, "driver", "bootstrap.js"),
@@ -132,6 +244,7 @@ await writeFile(
     `const FIXTURE_DICT_ZIP = ${JSON.stringify(dictZipPath)};`,
     `const FIXTURE_PDF = ${JSON.stringify(pdfPath)};`,
     `const FIXTURE_EPUB = ${JSON.stringify(epubPath)};`,
+    `const MOCK_HTTP_BASE = ${JSON.stringify(mockHttpBase)};`,
     driverCode,
   ].join("\n"),
 );
@@ -174,8 +287,11 @@ async function launch(phase) {
   );
   const logs = [];
   const stderrTail = [];
+  let leakedSecretInLogs = false;
   proc.stdout.on("data", (chunk) => {
-    for (const line of chunk.toString().split("\n")) {
+    const text = chunk.toString();
+    if (text.includes("secret-test-key")) leakedSecretInLogs = true;
+    for (const line of text.split("\n")) {
       if (line.includes("Getting contents of ")) continue;
       if (/yomitan|driver@zotero|bootstrap\.js|JavaScript error|uncaught|extension.*(error|invalid)|MenuManager|PreferencePanes/i.test(line)
         && !/https?:|authorization|proxy|token/i.test(line)) {
@@ -210,6 +326,7 @@ async function launch(phase) {
     }
     assert.equal(code, 0, `Zotero exited with code=${code} signal=${signal}`);
     assert.equal(result.pid, proc.pid);
+    assert.equal(leakedSecretInLogs, false, "AnkiConnect API key leaked into Zotero debug logs (logBodyLength must be 0)");
     return result;
   } catch (error) {
     console.error("Recent Zotero logs:\n" + logs.slice(-35).join("\n"));
@@ -236,6 +353,38 @@ try {
   assert.equal(first.normalizedLatin, "language");
   assert.equal(first.normalizedCjk, "内容");
   assert.equal(first.toastShown, true, "Expected ProgressWindow toast to succeed");
+  assert.equal(first.ankiVersion, 6, "Expected AnkiConnect version via Zotero.HTTP.request");
+  assert.deepEqual(first.ankiDecks, ["Default", "Japanese"]);
+  assert.equal(first.ankiNoteId, 987654321);
+  assert.equal(first.ankiRedirectStatus, 302, "Expected AnkiConnect 302 redirect to be blocked");
+  assert.equal(mockStats.optionsCount, 0, "Expected zero CORS OPTIONS preflights");
+  assert.ok(mockStats.ankiActions.includes("version") && mockStats.ankiActions.includes("deckNames") && mockStats.ankiActions.includes("addNote"));
+  assert.ok(mockStats.ankiOrigins.length >= 3 && mockStats.ankiOrigins.every((o) => o === null), "Expected no Origin header on AnkiConnect requests");
+  assert.ok(mockStats.ankiCookies.length >= 3 && mockStats.ankiCookies.every((c) => c === null), "Expected no Cookie header on AnkiConnect requests");
+  assert.ok(mockStats.ankiKeys.length >= 3 && mockStats.ankiKeys.every((k) => k === "secret-test-key"));
+  assert.equal(first.anonText1, "ID3mock-audio");
+  assert.equal(first.anonText2, "ID3mock-audio");
+  assert.equal(first.anonContentType, "audio/mpeg");
+  assert.ok(mockStats.anonOrigins.length >= 3 && mockStats.anonOrigins.every((o) => o === mockHttpBase), "Expected target Origin on fetchAnonymous");
+  assert.ok(mockStats.anonCookies.length >= 3 && mockStats.anonCookies.every((c) => c === null), "Expected Set-Cookie never persisted/replayed in fetchAnonymous");
+  assert.equal(first.abortErrorName, "AbortError", "Expected AbortSignal to cancel Zotero.HTTP.request");
+  assert.ok(first.abortElapsedMs < 4000, `Expected fast abort, got ${first.abortElapsedMs}ms`);
+  assert.equal(first.localAudio?.contentType, "audio/mpeg");
+  assert.equal(Buffer.from(first.localAudio?.data || "", "base64").toString("utf8"), "ID3local");
+  assert.deepEqual(mockStats.localAudioCookies, [null]);
+  assert.equal(first.blockedFileScheme, true, "Expected file:// URL to be blocked");
+  assert.equal(first.blockedChromeScheme, true, "Expected chrome:// URL to be blocked");
+  assert.equal(first.redirectOkText, "ID3mock-audio", "Expected legitimate redirect to succeed");
+  assert.equal(first.blockedDataRedirect, true, "Expected redirect to data: scheme to be blocked");
+  assert.equal(first.blockedExternalToLoopbackRedirect, true, "Expected external -> loopback redirect to be blocked");
+  assert.equal(first.blockedHttpsDowngradeRedirect, true, "Expected HTTPS -> HTTP downgrade redirect to be blocked");
+  assert.equal(first.allowedHttpsRedirect, true, "Expected HTTPS -> HTTPS redirect to be allowed");
+  assert.equal(first.blockedOversizedResponse, true, "Expected response exceeding maxResponseBytes to be aborted");
+  assert.equal(first.echoedHeaders["x-allowed"], "yes");
+  assert.equal(first.echoedHeaders["proxy-authorization"], undefined, "Expected Proxy-Authorization header to be stripped");
+  assert.equal(first.echoedHeaders.upgrade, undefined, "Expected Upgrade header to be stripped");
+  assert.equal(first.echoedHeaders.cookie, undefined, "Expected Cookie header to be stripped");
+  assert.equal(first.echoedHeaders.host, `127.0.0.1:${mockPort}`, "Expected Host override to be ignored");
   assert.equal(first.importedTitle, "Test Dictionary");
   assert.equal(first.dictionaryCountInUi, 1);
   assert.ok(first.recommendedJaCount > 0, "Expected recommended dictionaries for ja");
@@ -291,5 +440,7 @@ try {
   await writeFile("dist/test-results.json", JSON.stringify({first, second}, null, 2) + "\n");
   console.log("ALL MVP CHECKS PASSED");
 } finally {
+  for (const t of slowTimers) clearTimeout(t);
+  await new Promise((resolveClose) => mockServer.close(resolveClose));
   await rm(join(extensions, "driver@zotero.local.xpi"), {force: true});
 }

@@ -459,6 +459,129 @@ async function exercise() {
   const toastHandle = Zotero.Yomitan.showToast(Zotero.Yomitan.l10n("yomitan-toast-no-selection"), {closeTime: 200});
   const toastShown = Boolean(toastHandle);
 
+  // Verify native Zotero.HTTP.request transport for AnkiConnect, RequestBuilder.fetchAnonymous, and local audio.
+  const backend = Zotero.Yomitan._backend;
+  const anki = backend._anki;
+  const prevAnkiEnabled = anki.enabled;
+  const prevAnkiServer = anki.server;
+  const prevAnkiKey = anki.apiKey;
+  let ankiVersion = 0;
+  let ankiDecks = [];
+  let ankiNoteId = null;
+  let ankiRedirectStatus = 0;
+  try {
+    anki.enabled = true;
+    anki.server = `${MOCK_HTTP_BASE}/anki`;
+    anki.apiKey = "secret-test-key";
+    anki._remoteVersion = 0;
+    ankiVersion = await anki.getVersion();
+    ankiDecks = await anki.getDeckNames();
+    ankiNoteId = await anki.addNote({
+      deckName: "Japanese",
+      modelName: "Basic",
+      fields: {Front: "打ち込む", Back: "to type"},
+      tags: ["yomitan-zotero"],
+    });
+
+    // Verify followRedirects: false blocks 302 redirects on AnkiConnect.
+    anki.server = `${MOCK_HTTP_BASE}/anki-redirect`;
+    try {
+      await anki._invoke("version", {});
+    } catch (err) {
+      ankiRedirectStatus = Number(err?.data?.status || 0);
+    }
+  } finally {
+    anki.enabled = prevAnkiEnabled;
+    anki.server = prevAnkiServer;
+    anki.apiKey = prevAnkiKey;
+  }
+
+  // Verify RequestBuilder.fetchAnonymous (2 calls to verify Set-Cookie is never stored/replayed).
+  const anonResp1 = await backend._requestBuilder.fetchAnonymous(`${MOCK_HTTP_BASE}/anon-audio`, {method: "GET"});
+  const anonText1 = await anonResp1.text();
+  const anonResp2 = await backend._requestBuilder.fetchAnonymous(`${MOCK_HTTP_BASE}/anon-audio`, {method: "GET"});
+  const anonContentType = anonResp2.headers.get("content-type") || "";
+  const anonText2 = await anonResp2.text();
+
+  // Verify AbortSignal -> cancellerReceiver cancellation.
+  const bgWin = Zotero.Yomitan._bgFrame.contentWindow;
+  const abortController = new bgWin.AbortController();
+  bgWin.setTimeout(() => abortController.abort(), 80);
+  const abortStart = Date.now();
+  let abortErrorName = "";
+  try {
+    await backend._requestBuilder.fetchAnonymous(`${MOCK_HTTP_BASE}/slow`, {
+      method: "GET",
+      signal: abortController.signal,
+    });
+  } catch (err) {
+    abortErrorName = String(err?.name || "");
+  }
+  const abortElapsedMs = Date.now() - abortStart;
+
+  // Verify Backend._onApiFetchLocalAudioData works without CORS headers.
+  const localAudio = await backend._onApiFetchLocalAudioData({url: `${MOCK_HTTP_BASE}/local-audio`});
+
+  // Verify non-HTTP(S) schemes are strictly rejected by host.httpRequest.
+  let blockedFileScheme = false;
+  let blockedChromeScheme = false;
+  try {
+    await Zotero.Yomitan.httpRequest("GET", "file:///etc/hosts");
+  } catch (err) {
+    blockedFileScheme = /Blocked non-HTTP\(S\) URL scheme/i.test(String(err));
+  }
+  try {
+    await Zotero.Yomitan.httpRequest("GET", "chrome://yomitan/content/manifest.json");
+  } catch (err) {
+    blockedChromeScheme = /Blocked non-HTTP\(S\) URL scheme/i.test(String(err));
+  }
+
+  // Verify legitimate redirect still works while dangerous redirects, oversized bodies, and hop-by-hop headers are blocked.
+  const redirectOkResp = await backend._requestBuilder.fetchAnonymous(`${MOCK_HTTP_BASE}/redirect-ok`, {method: "GET"});
+  const redirectOkText = await redirectOkResp.text();
+
+  let blockedDataRedirect = false;
+  try {
+    const dataRedirectRes = await Zotero.Yomitan.httpRequest("GET", `${MOCK_HTTP_BASE}/redirect-to-data`, {
+      followRedirects: true,
+    });
+    blockedDataRedirect = dataRedirectRes.status === 302 && !String(dataRedirectRes.text || "").includes("blocked");
+  } catch (err) {
+    blockedDataRedirect = /Blocked redirect|non-HTTP\(S\)|Network request failed/i.test(String(err));
+  }
+
+  const blockedExternalToLoopbackRedirect = /loopback/i.test(
+    String(Zotero.Yomitan.validateHttpRedirect("https://audio.example.com/clip.mp3", "http://127.0.0.1:8765/") || ""),
+  );
+  const blockedHttpsDowngradeRedirect = /downgrade/i.test(
+    String(Zotero.Yomitan.validateHttpRedirect("https://audio.example.com/a", "http://audio.example.com/b") || ""),
+  );
+  const allowedHttpsRedirect = Zotero.Yomitan.validateHttpRedirect(
+    "https://audio.example.com/a",
+    "https://cdn.example.com/b",
+  ) === null;
+
+  let blockedOversizedResponse = false;
+  try {
+    await Zotero.Yomitan.httpRequest("GET", `${MOCK_HTTP_BASE}/oversized`, {
+      responseType: "arraybuffer",
+      maxResponseBytes: 1024,
+    });
+  } catch (err) {
+    blockedOversizedResponse = /exceeded maximum size limit/i.test(String(err));
+  }
+
+  const echoRes = await Zotero.Yomitan.httpRequest("GET", `${MOCK_HTTP_BASE}/echo-headers`, {
+    headers: {
+      Host: "evil.example",
+      "Proxy-Authorization": "Basic leaked",
+      Upgrade: "h2c",
+      Cookie: "a=b",
+      "X-Allowed": "yes",
+    },
+  });
+  const echoedHeaders = JSON.parse(echoRes.text);
+
   await finish({
     version: Zotero.version,
     pid: Services.appinfo.processID,
@@ -471,6 +594,25 @@ async function exercise() {
     normalizedLatin,
     normalizedCjk,
     toastShown,
+    ankiVersion,
+    ankiDecks,
+    ankiNoteId,
+    ankiRedirectStatus,
+    anonText1,
+    anonText2,
+    anonContentType,
+    abortErrorName,
+    abortElapsedMs,
+    localAudio,
+    blockedFileScheme,
+    blockedChromeScheme,
+    redirectOkText,
+    blockedDataRedirect,
+    blockedExternalToLoopbackRedirect,
+    blockedHttpsDowngradeRedirect,
+    allowedHttpsRedirect,
+    blockedOversizedResponse,
+    echoedHeaders,
     importedTitle,
     dictionaryCountInUi,
     recommendedJaCount,
