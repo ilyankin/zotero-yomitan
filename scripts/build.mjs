@@ -136,7 +136,82 @@ try {
         const start = source.indexOf(marker);
         const end = source.indexOf("try {\n                await this._dictionaryDatabase.prepare();", start);
         if (start < 0 || end < 0) throw new Error("Review Yomitan backend SharedWorker patch");
-        return {contents: source.slice(0, start) + source.slice(end)};
+        let patched = source.slice(0, start) + source.slice(end);
+        const localAudioTarget = "async _onApiFetchLocalAudioData({url}) {\n        const response = await fetch(url);";
+        if (!patched.includes(localAudioTarget)) throw new Error("Review Yomitan backend local audio fetch patch");
+        patched = patched.replace(
+          localAudioTarget,
+          "async _onApiFetchLocalAudioData({url}) {\n        const response = typeof globalThis.__yomitanFetch === 'function' ? await globalThis.__yomitanFetch(url, {method: 'GET'}, {anon: true, noCache: true, timeout: 15000}) : await fetch(url);",
+        );
+        return {contents: patched};
+      });
+
+      builder.onLoad({filter: /comm[\\/]anki-connect\.js$/}, async ({path}) => {
+        const source = await readFile(path, "utf8");
+        const target = `            response = await fetch(this._server, {
+                method: 'POST',
+                mode: 'cors',
+                cache: 'default',
+                credentials: 'omit',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                redirect: 'follow',
+                referrerPolicy: 'no-referrer',
+                body: JSON.stringify(body),
+            });`;
+        if (!source.includes(target)) throw new Error("Review Yomitan AnkiConnect HTTP transport patch");
+        return {
+          contents: source.replace(
+            target,
+            `            response = typeof globalThis.__yomitanFetch === 'function' ?
+                await globalThis.__yomitanFetch(this._server, {
+                    method: 'POST',
+                    cache: 'no-store',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    redirect: 'manual',
+                    body: JSON.stringify(body),
+                }, {
+                    anon: true,
+                    noCache: true,
+                    followRedirects: false,
+                    timeout: action === 'sync' ? 60000 : 15000,
+                }) :
+                await fetch(this._server, {
+                    method: 'POST',
+                    mode: 'cors',
+                    cache: 'default',
+                    credentials: 'omit',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    redirect: 'follow',
+                    referrerPolicy: 'no-referrer',
+                    body: JSON.stringify(body),
+                });`,
+          ),
+        };
+      });
+
+      builder.onLoad({filter: /background[\\/]request-builder\.js$/}, async ({path}) => {
+        const source = await readFile(path, "utf8");
+        const target = "        url = encodeURI(decodeURIComponent(url));";
+        if (!source.includes(target)) throw new Error("Review Yomitan RequestBuilder.fetchAnonymous patch");
+        return {
+          contents: source.replace(
+            target,
+            `${target}
+        if (typeof globalThis.__yomitanFetch === 'function') {
+            return await globalThis.__yomitanFetch(url, init, {
+                anon: true,
+                origin: originUrl,
+                timeout: 30000,
+            });
+        }`,
+          ),
+        };
       });
 
       builder.onLoad({filter: /display[\\/]structured-content-generator\.js$/}, async ({path}) => {
