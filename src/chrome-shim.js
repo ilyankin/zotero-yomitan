@@ -303,6 +303,49 @@ export function installChromeShim(host, context) {
 
   win.chrome = chromeShim;
   win.browser = chromeShim;
+  if (typeof host.httpRequest === "function") {
+    win.__yomitanFetch = async (url, init = {}, extra = {}) => {
+      const reqInit = init || {};
+      const method = reqInit.method || "GET";
+      const cacheMode = reqInit.cache || "";
+      const noCache = typeof extra.noCache === "boolean"
+        ? extra.noCache
+        : (cacheMode === "no-store" || cacheMode === "no-cache" || cacheMode === "reload");
+      const followRedirects = typeof extra.followRedirects === "boolean"
+        ? extra.followRedirects
+        : reqInit.redirect !== "manual";
+
+      const res = await host.httpRequest(method, url, {
+        headers: reqInit.headers,
+        body: reqInit.body,
+        signal: reqInit.signal,
+        responseType: "arraybuffer",
+        anon: extra.anon !== false,
+        origin: extra.origin,
+        noCache,
+        followRedirects,
+        timeout: extra.timeout,
+      });
+
+      const headers = new Headers();
+      for (const [name, value] of res.headers || []) {
+        try { headers.append(name, value); } catch {}
+      }
+      const isNullBody = res.status === 204 || res.status === 205 || res.status === 304;
+      const body = isNullBody ? null : new Uint8Array(res.bytes || 0);
+      const response = new Response(body, {
+        status: res.status,
+        statusText: res.statusText || "",
+        headers,
+      });
+      if (res.url) {
+        try {
+          Object.defineProperty(response, "url", {value: res.url, configurable: true});
+        } catch {}
+      }
+      return response;
+    };
+  }
   return {chrome: chromeShim, unregister};
 }
 

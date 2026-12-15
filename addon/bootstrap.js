@@ -30,6 +30,56 @@ let prefPaneID = null;
 let registeredMenuIDs = [];
 let useMenuManager = false;
 
+const FORBIDDEN_REQUEST_HEADERS = new Set([
+  "cookie",
+  "host",
+  "connection",
+  "keep-alive",
+  "transfer-encoding",
+  "upgrade",
+  "te",
+  "proxy-connection",
+  "proxy-authorization",
+  "content-length",
+]);
+
+const DEFAULT_MAX_HTTP_RESPONSE_BYTES = 25 * 1024 * 1024;
+
+function isLoopbackHost(hostname) {
+  const h = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "");
+  return (
+    h === "localhost" ||
+    h.endsWith(".localhost") ||
+    h === "::1" ||
+    h === "0:0:0:0:0:0:0:1" ||
+    h === "0.0.0.0" ||
+    h === "::" ||
+    /^127(?:\.\d{1,3}){3}$/.test(h) ||
+    /^::ffff:127(?:\.\d{1,3}){3}$/.test(h)
+  );
+}
+
+function getRedirectBlockReason(oldUrl, newUrl) {
+  let oldParsed;
+  let newParsed;
+  try {
+    oldParsed = new URL(String(oldUrl));
+    newParsed = new URL(String(newUrl));
+  } catch {
+    return "Blocked redirect with invalid URL";
+  }
+  if (newParsed.protocol !== "http:" && newParsed.protocol !== "https:") {
+    return `Blocked redirect to non-HTTP(S) scheme: ${newParsed.protocol}`;
+  }
+  if (!isLoopbackHost(oldParsed.hostname) && isLoopbackHost(newParsed.hostname)) {
+    return `Blocked redirect from external host to loopback: ${newParsed.hostname}`;
+  }
+  if (oldParsed.protocol === "https:" && newParsed.protocol === "http:" && !isLoopbackHost(newParsed.hostname)) {
+    return `Blocked HTTPS downgrade redirect to ${newParsed.origin}`;
+  }
+  return null;
+}
+
 function install() {}
 function uninstall() {}
 
@@ -769,6 +819,276 @@ class YomitanHost {
     } catch (error) {
       Zotero.logError(error);
     }
+  }
+
+  async httpRequest(method, url, options = {}) {
+    const allowedMethods = new Set(["GET", "POST", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS"]);
+    const normalizedMethod = String(method || "GET").trim().toUpperCase();
+    if (!allowedMethods.has(normalizedMethod)) {
+      throw new Error(`Unsupported HTTP method: ${normalizedMethod}`);
+    }
+
+    let parsedUrl;
+    try {
+      parsedUrl = new URL(String(url));
+    } catch {
+      throw new Error("Invalid HTTP request URL");
+    }
+    if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+      throw new Error(`Blocked non-HTTP(S) URL scheme: ${parsedUrl.protocol}`);
+    }
+
+    const cleanHeaders = {};
+    let customOrigin = null;
+    if (options.origin) {
+      const originStr = String(options.origin).trim();
+      if (!/[\r\n]/.test(originStr)) {
+        customOrigin = originStr;
+      }
+    }
+
+    const rawHeaders = options.headers;
+    if (rawHeaders) {
+      const entries = typeof rawHeaders.entries === "function"
+        ? [...rawHeaders.entries()]
+        : Array.isArray(rawHeaders)
+          ? rawHeaders
+          : Object.entries(rawHeaders);
+      for (const [k, v] of entries) {
+        const key = String(k ?? "").trim();
+        const val = String(v ?? "");
+        if (!key || /[\r\n:]/.test(key) || /[\r\n]/.test(val)) continue;
+        const lower = key.toLowerCase();
+        if (lower === "origin") {
+          customOrigin = val.trim();
+          continue;
+        }
+        if (FORBIDDEN_REQUEST_HEADERS.has(lower)) continue;
+        cleanHeaders[key] = val;
+      }
+    }
+
+    let normalizedBody;
+    if (options.body !== null && typeof options.body !== "undefined") {
+      const bodyTag = Object.prototype.toString.call(options.body);
+      if (typeof options.body === "string") {
+        normalizedBody = options.body;
+      } else if (bodyTag === "[object URLSearchParams]") {
+        normalizedBody = options.body.toString();
+        if (!Object.keys(cleanHeaders).some((k) => k.toLowerCase() === "content-type")) {
+          cleanHeaders["Content-Type"] = "application/x-www-form-urlencoded; charset=UTF-8";
+        }
+      } else if (bodyTag === "[object ArrayBuffer]") {
+        normalizedBody = new Uint8Array(options.body).slice();
+      } else if (ArrayBuffer.isView(options.body)) {
+        normalizedBody = new Uint8Array(
+          options.body.buffer,
+          options.body.byteOffset,
+          options.body.byteLength,
+        ).slice();
+      } else {
+        normalizedBody = String(options.body);
+      }
+    }
+
+    const signal = options.signal || null;
+    if (signal?.aborted) {
+      const abortErr = new Error("Request aborted");
+      abortErr.name = "AbortError";
+      throw abortErr;
+    }
+
+    const anon = options.anon !== false;
+    const followRedirects = options.followRedirects !== false;
+    const wantArrayBuffer = options.responseType === "arraybuffer";
+    const timeout = typeof options.timeout === "number" && Number.isFinite(options.timeout) && options.timeout >= 0
+      ? options.timeout
+      : 30000;
+    const maxResponseBytes = typeof options.maxResponseBytes === "number" && Number.isFinite(options.maxResponseBytes) && options.maxResponseBytes > 0
+      ? options.maxResponseBytes
+      : DEFAULT_MAX_HTTP_RESPONSE_BYTES;
+
+    let cancelFn = null;
+    let sizeExceededError = null;
+    let redirectBlockedError = null;
+    const onAbort = () => {
+      try { cancelFn?.(); } catch {}
+    };
+    if (signal && typeof signal.addEventListener === "function") {
+      signal.addEventListener("abort", onAbort, {once: true});
+    }
+
+    const requestOptions = {
+      headers: cleanHeaders,
+      body: normalizedBody,
+      responseType: wantArrayBuffer ? "arraybuffer" : "text",
+      timeout,
+      noCache: Boolean(options.noCache),
+      followRedirects,
+      foreground: false,
+      anon,
+      logBodyLength: 0,
+      debug: false,
+      successCodes: false,
+      errorDelayMax: 0,
+      noRetryOnThrottle: true,
+      requestObserver: (xmlhttp) => {
+        try {
+          if (anon && xmlhttp.channel) {
+            xmlhttp.channel.loadFlags |= Components.interfaces.nsIRequest.LOAD_ANONYMOUS;
+          }
+          if (customOrigin && xmlhttp.channel) {
+            const httpChannel = xmlhttp.channel.QueryInterface(Components.interfaces.nsIHttpChannel);
+            httpChannel.setRequestHeader("Origin", customOrigin, false);
+          }
+          const abortForSize = (observedBytes) => {
+            if (sizeExceededError) return;
+            sizeExceededError = new Error(
+              `HTTP response exceeded maximum size limit (${observedBytes} > ${maxResponseBytes} bytes)`,
+            );
+            try { xmlhttp.abort(); } catch {}
+          };
+          xmlhttp.addEventListener("readystatechange", () => {
+            if (xmlhttp.readyState === 2) {
+              try {
+                const cl = Number.parseInt(xmlhttp.getResponseHeader("Content-Length") || "", 10);
+                if (Number.isFinite(cl) && cl > maxResponseBytes) {
+                  abortForSize(cl);
+                }
+              } catch {}
+            }
+          });
+          xmlhttp.addEventListener("progress", (evt) => {
+            const observed = Math.max(Number(evt?.loaded || 0), Number(evt?.total || 0));
+            if (observed > maxResponseBytes) {
+              abortForSize(observed);
+            }
+          });
+        } catch (err) {
+          Zotero.logError(err);
+        }
+      },
+      cancellerReceiver: (cancel) => {
+        cancelFn = cancel;
+        if (signal?.aborted) {
+          try { cancel(); } catch {}
+        }
+      },
+    };
+
+    if (followRedirects) {
+      requestOptions.notificationCallbacks = {
+        asyncOnChannelRedirect(oldChannel, newChannel, _flags, callback) {
+          const newSpec = newChannel?.URI?.spec;
+          const reason = getRedirectBlockReason(oldChannel?.URI?.spec, newSpec);
+          if (reason) {
+            redirectBlockedError = new Error(reason);
+            try { oldChannel.cancel(Components.results.NS_BINDING_ABORTED); } catch {}
+            callback.onRedirectVerifyCallback(Components.results.NS_BINDING_ABORTED);
+            return;
+          }
+          try {
+            if (anon && newChannel) {
+              newChannel.loadFlags |= Components.interfaces.nsIRequest.LOAD_ANONYMOUS;
+            }
+            if (customOrigin && newChannel && newSpec) {
+              const targetOrigin = new URL(newSpec).origin;
+              const httpChannel = newChannel.QueryInterface(Components.interfaces.nsIHttpChannel);
+              httpChannel.setRequestHeader("Origin", targetOrigin, false);
+            }
+          } catch {}
+          callback.onRedirectVerifyCallback(Components.results.NS_OK);
+        },
+      };
+    }
+
+    let xhr;
+    try {
+      xhr = await Zotero.HTTP.request(normalizedMethod, parsedUrl.href, requestOptions);
+    } catch (err) {
+      if (redirectBlockedError) throw redirectBlockedError;
+      if (sizeExceededError) throw sizeExceededError;
+      if (Zotero.HTTP.CancelledException && err instanceof Zotero.HTTP.CancelledException) {
+        const abortErr = new Error("Request aborted");
+        abortErr.name = "AbortError";
+        throw abortErr;
+      }
+      if (Zotero.HTTP.TimeoutException && err instanceof Zotero.HTTP.TimeoutException) {
+        const timeoutErr = new Error(err.message || `Request timed out after ${timeout} ms`);
+        timeoutErr.name = "TimeoutError";
+        throw timeoutErr;
+      }
+      throw err instanceof Error ? err : new Error(String(err));
+    } finally {
+      if (signal && typeof signal.removeEventListener === "function") {
+        try { signal.removeEventListener("abort", onAbort); } catch {}
+      }
+    }
+
+    if (redirectBlockedError) throw redirectBlockedError;
+    if (sizeExceededError) throw sizeExceededError;
+
+    const status = Number(xhr?.status || 0);
+    if (status === 0) {
+      try {
+        Zotero.HTTP.checkSecurity?.(xhr?.channel);
+      } catch (secErr) {
+        throw secErr instanceof Error ? secErr : new Error(String(secErr));
+      }
+      throw new Error(`Network request failed for ${parsedUrl.origin}${parsedUrl.pathname}`);
+    }
+
+    const responseHeaders = [];
+    if (typeof xhr.getAllResponseHeaders === "function") {
+      const raw = xhr.getAllResponseHeaders() || "";
+      for (const line of raw.split(/\r?\n/)) {
+        const idx = line.indexOf(":");
+        if (idx <= 0) continue;
+        const name = line.slice(0, idx).trim();
+        const value = line.slice(idx + 1).trim();
+        if (name) responseHeaders.push([name, value]);
+      }
+    } else if (typeof xhr.getResponseHeader === "function") {
+      for (const name of ["location", "content-type"]) {
+        try {
+          const val = xhr.getResponseHeader(name);
+          if (val !== null && typeof val !== "undefined") {
+            responseHeaders.push([name, String(val)]);
+          }
+        } catch {}
+      }
+    }
+
+    const result = {
+      status,
+      statusText: typeof xhr.statusText === "string" ? xhr.statusText : "",
+      url: typeof xhr.responseURL === "string" && xhr.responseURL ? xhr.responseURL : parsedUrl.href,
+      headers: responseHeaders,
+    };
+
+    if (wantArrayBuffer) {
+      if (xhr.response && typeof xhr.response.byteLength === "number") {
+        if (xhr.response.byteLength > maxResponseBytes) {
+          throw new Error(
+            `HTTP response exceeded maximum size limit (${xhr.response.byteLength} > ${maxResponseBytes} bytes)`,
+          );
+        }
+        result.bytes = new Uint8Array(xhr.response).slice();
+      } else {
+        result.bytes = new Uint8Array(0);
+      }
+    } else {
+      const text = typeof xhr.responseText === "string" ? xhr.responseText : "";
+      if (text.length > maxResponseBytes) {
+        throw new Error(`HTTP response exceeded maximum size limit (${text.length} > ${maxResponseBytes} bytes)`);
+      }
+      result.text = text;
+    }
+    return result;
+  }
+
+  validateHttpRedirect(oldUrl, newUrl) {
+    return getRedirectBlockReason(oldUrl, newUrl);
   }
 
   async saveBlobToFile(sourceWin, blob, fileName) {
