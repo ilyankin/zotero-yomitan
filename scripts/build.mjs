@@ -214,6 +214,26 @@ try {
         };
       });
 
+      builder.onLoad({filter: /comm[\\/]clipboard-reader\.js$/}, async ({path}) => {
+        const source = await readFile(path, "utf8");
+        const textTarget = "    async getText(useRichText) {";
+        const imageTarget = "    async getImage() {";
+        if (!source.includes(textTarget) || !source.includes(imageTarget)) {
+          throw new Error("Review Yomitan ClipboardReader native Zotero patch");
+        }
+        return {
+          contents: source
+            .replace(
+              textTarget,
+              `${textTarget}\n        if (typeof globalThis.__yomitanReadClipboardText === 'function') { return String(globalThis.__yomitanReadClipboardText() ?? ''); }`,
+            )
+            .replace(
+              imageTarget,
+              `${imageTarget}\n        if (typeof globalThis.__yomitanReadClipboardImage === 'function') { return globalThis.__yomitanReadClipboardImage() ?? null; }`,
+            ),
+        };
+      });
+
       builder.onLoad({filter: /display[\\/]structured-content-generator\.js$/}, async ({path}) => {
         const source = await readFile(path, "utf8");
         const target = "(/** @type {HTMLCanvasElement} */(image)).transferControlToOffscreen()";

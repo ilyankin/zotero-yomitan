@@ -346,6 +346,12 @@ export function installChromeShim(host, context) {
       return response;
     };
   }
+  if (typeof host.readClipboardText === "function") {
+    win.__yomitanReadClipboardText = () => host.readClipboardText();
+  }
+  if (typeof host.readClipboardImage === "function") {
+    win.__yomitanReadClipboardImage = () => host.readClipboardImage();
+  }
   return {chrome: chromeShim, unregister};
 }
 
