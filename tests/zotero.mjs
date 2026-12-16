@@ -130,11 +130,65 @@ const mockStats = {
   ankiCookies: [],
   ankiActions: [],
   ankiKeys: [],
+  storedMedia: [],
+  addedNotes: [],
   anonOrigins: [],
   anonCookies: [],
   localAudioCookies: [],
 };
 const slowTimers = new Set();
+
+function handleAnkiAction(action, params = {}) {
+  if (action === "version") return 6;
+  if (action === "deckNames") return ["Default", "Japanese"];
+  if (action === "modelNames") return ["Basic"];
+  if (action === "modelFieldNames") return ["Front", "Back"];
+  if (action === "apiReflect") {
+    return {
+      scopes: ["actions"],
+      actions: [
+        "version",
+        "deckNames",
+        "modelNames",
+        "modelFieldNames",
+        "canAddNotes",
+        "canAddNotesWithErrorDetail",
+        "findNotes",
+        "notesInfo",
+        "cardsInfo",
+        "storeMediaFile",
+        "addNote",
+        "multi",
+      ],
+    };
+  }
+  if (action === "canAddNotes") {
+    return (params.notes || []).map(() => true);
+  }
+  if (action === "canAddNotesWithErrorDetail") {
+    return (params.notes || []).map(() => ({canAdd: true, error: null}));
+  }
+  if (action === "findNotes") {
+    return [];
+  }
+  if (action === "notesInfo" || action === "cardsInfo") {
+    return [];
+  }
+  if (action === "storeMediaFile") {
+    const byteLength = typeof params.data === "string" ? Buffer.from(params.data, "base64").byteLength : 0;
+    mockStats.storedMedia.push({filename: params.filename, byteLength});
+    return params.filename;
+  }
+  if (action === "addNote") {
+    mockStats.addedNotes.push(params.note);
+    return 987654321;
+  }
+  if (action === "multi") {
+    return (params.actions || []).map((sub) => handleAnkiAction(sub.action, sub.params || {}));
+  }
+  return null;
+}
+
 const mockServer = http.createServer((req, res) => {
   if (req.method === "OPTIONS") {
     mockStats.optionsCount++;
@@ -159,10 +213,7 @@ const mockServer = http.createServer((req, res) => {
         const payload = JSON.parse(raw);
         mockStats.ankiActions.push(payload.action);
         mockStats.ankiKeys.push(payload.key ?? null);
-        let reply = null;
-        if (payload.action === "version") reply = 6;
-        else if (payload.action === "deckNames") reply = ["Default", "Japanese"];
-        else if (payload.action === "addNote") reply = 987654321;
+        const reply = handleAnkiAction(payload.action, payload.params || {});
         res.writeHead(200, {"Content-Type": "application/json"});
         res.end(JSON.stringify(reply));
       } catch {
@@ -385,6 +436,39 @@ try {
   assert.equal(first.echoedHeaders.upgrade, undefined, "Expected Upgrade header to be stripped");
   assert.equal(first.echoedHeaders.cookie, undefined, "Expected Cookie header to be stripped");
   assert.equal(first.echoedHeaders.host, `127.0.0.1:${mockPort}`, "Expected Host override to be ignored");
+  assert.equal(first.liveClipTextType, "string");
+  assert.equal(first.liveClipImgValid, true);
+  assert.equal(first.decodedClipboardText, "Зотэро-клипборд");
+  assert.equal(
+    first.decodedClipboardImage,
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+  );
+  assert.equal(first.epubSelectionSentence, "内容を読む。", "Expected full extracted sentence on selection lookup");
+  assert.equal(first.popupAnkiSaveCompleted, true, "Expected DisplayAnki popup save-note click to succeed");
+  assert.equal(first.popupAnkiErrorText, "", `Expected zero DisplayAnki UI errors, got: ${first.popupAnkiErrorText}`);
+  assert.equal(
+    first.highlightVisibilityRestoredAfterScreenshot,
+    true,
+    "Expected highlight overlay visibility restored after clean screenshot capture",
+  );
+  const popupNote = mockStats.addedNotes.find((n) => n?.fields?.Front === "内容");
+  assert.ok(popupNote, `Expected popup DisplayAnki note for 内容 in mockStats.addedNotes: ${JSON.stringify(mockStats.addedNotes)}`);
+  assert.equal(popupNote.deckName, "Japanese");
+  assert.equal(popupNote.modelName, "Basic");
+  assert.ok(popupNote.fields.Back.includes("内容を読む。"), `Expected full sentence in Back: ${popupNote.fields.Back}`);
+  assert.ok(popupNote.fields.Back.includes("sample"), `Expected documentTitle in Back: ${popupNote.fields.Back}`);
+  assert.ok(/zotero:\/\/select\/library\/items\/[A-Z0-9]+/i.test(popupNote.fields.Back), `Expected Zotero deep-link in Back: ${popupNote.fields.Back}`);
+  assert.ok(/<img\s+src="yomitan_browser_screenshot_[^"]+\.png"\s*\/?>/i.test(popupNote.fields.Back), `Expected screenshot img in Back: ${popupNote.fields.Back}`);
+  assert.ok(popupNote.fields.Back.includes("Clipboard context note"), `Expected clipboard-text in Back: ${popupNote.fields.Back}`);
+  assert.ok(/\[sound:yomitan_audio_[^\]]+\.mp3\]/i.test(popupNote.fields.Back), `Expected audio tag in Back: ${popupNote.fields.Back}`);
+  assert.ok(
+    mockStats.storedMedia.some((m) => /^yomitan_browser_screenshot_.*\.png$/.test(m.filename) && m.byteLength > 100),
+    `Expected stored PNG screenshot in mockStats.storedMedia: ${JSON.stringify(mockStats.storedMedia)}`,
+  );
+  assert.ok(
+    mockStats.storedMedia.some((m) => /^yomitan_audio_.*\.mp3$/.test(m.filename) && m.byteLength === Buffer.byteLength("ID3mock-audio")),
+    `Expected stored MP3 audio in mockStats.storedMedia: ${JSON.stringify(mockStats.storedMedia)}`,
+  );
   assert.equal(first.importedTitle, "Test Dictionary");
   assert.equal(first.dictionaryCountInUi, 1);
   assert.ok(first.recommendedJaCount > 0, "Expected recommended dictionaries for ja");

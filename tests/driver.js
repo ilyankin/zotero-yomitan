@@ -164,7 +164,36 @@ async function testEpub(mainWin, doc) {
   const epubDeepLink = String(epubPopupState.url || "");
   const epubDocTitle = String(epubPopupState.documentTitle || "");
   const epubPopupTheme = String(epubPopupState.pageTheme || "");
+  const epubSelectionSentence = String(epubPopupState.sentence?.text || "");
   const popupHostMapped = Zotero.Yomitan._resolveHostWindowForPopupFrame(popupWin) === mainWin;
+
+  // End-to-end DisplayAnki "Add Note" flow directly from the popup UI (renders templates, captures screenshot, downloads audio, reads clipboard, calls storeMediaFile + addNote).
+  Zotero.Yomitan._clipboardTextOverride = "Clipboard context note";
+  let popupAnkiSaveCompleted = false;
+  let highlightVisibilityRestoredAfterScreenshot = false;
+  let popupAnkiErrorText = "";
+  try {
+    const saveNoteBtn = await waitFor(() => {
+      const btn = popupDoc.querySelector('.entry .action-button[data-action="save-note"]');
+      return btn && !btn.disabled ? btn : null;
+    }, 10000, 80, "enabled Anki save-note button in popup");
+
+    const hlLayer = epubWin.document.getElementById("yomitan-zotero-highlight-layer");
+    if (hlLayer) hlLayer.style.visibility = "visible";
+
+    saveNoteBtn.click();
+    popupAnkiSaveCompleted = await waitFor(() => {
+      const viewBtn = popupDoc.querySelector('.entry .action-button[data-action="view-note"]');
+      return Boolean((viewBtn && !viewBtn.hidden) || saveNoteBtn.disabled);
+    }, 15000, 100, "DisplayAnki save-note completion");
+    await new Promise((r) => setTimeout(r, 150));
+    const errNode = popupDoc.querySelector(".footer-notification .anki-note-error-list");
+    if (errNode) popupAnkiErrorText = errNode.textContent.trim();
+
+    highlightVisibilityRestoredAfterScreenshot = !hlLayer || hlLayer.style.visibility === "visible";
+  } finally {
+    delete Zotero.Yomitan._clipboardTextOverride;
+  }
 
   // Verify Alt+Y is NOT hijacked when focus is inside an editable <input>.
   const tempInput = epubWin.document.createElement("input");
@@ -191,9 +220,13 @@ async function testEpub(mainWin, doc) {
     epubHighlightCount,
     epubHighlightsAfterFocusOut,
     epubSelectionTerm,
+    epubSelectionSentence,
     epubDeepLink,
     epubDocTitle,
     epubPopupTheme,
+    popupAnkiSaveCompleted,
+    popupAnkiErrorText,
+    highlightVisibilityRestoredAfterScreenshot,
     popupHostMapped,
     altYIgnoredInInput,
     structuredContentRendered,
@@ -441,8 +474,37 @@ async function exercise() {
     return ldoc && ldoc.readyState === "complete" && /GNU General Public License/i.test(ldoc.body?.textContent || "");
   }, 10000, 80, "legal.html tab load");
 
-  // Test EPUB Shift+Hover, Highlight, Selected text, and Structured Content popup.
+  // Configure AnkiConnect + custom audio source in profile options for live DisplayAnki popup test.
+  const settingsController = settingsWin.__yomitanSettings.settingsController;
+  const fullOptions = JSON.parse(JSON.stringify(await settingsController.getOptionsFull()));
+  const profileOpts = fullOptions.profiles[0].options;
+  profileOpts.anki.enable = true;
+  profileOpts.anki.server = `${MOCK_HTTP_BASE}/anki`;
+  profileOpts.anki.apiKey = "secret-test-key";
+  profileOpts.anki.checkForDuplicates = true;
+  profileOpts.anki.screenshot.format = "png";
+  if (Array.isArray(profileOpts.anki.cardFormats) && profileOpts.anki.cardFormats.length > 0) {
+    profileOpts.anki.cardFormats[0].deck = "Japanese";
+    profileOpts.anki.cardFormats[0].model = "Basic";
+    profileOpts.anki.cardFormats[0].fields = {
+      Front: {value: "{expression}", overwriteMode: "coalesce"},
+      Back: {
+        value: "{sentence} | {document-title} | {url} | {screenshot} | {clipboard-text} | {audio}",
+        overwriteMode: "coalesce",
+      },
+    };
+  }
+  profileOpts.audio.enableDefaultAudioSources = false;
+  profileOpts.audio.sources = [{type: "custom", url: `${MOCK_HTTP_BASE}/anon-audio`, voice: ""}];
+  await settingsController.setAllSettings(fullOptions);
+  await new Promise((r) => setTimeout(r, 200));
+
+  // Test EPUB Shift+Hover, Highlight, Selected text, Structured Content, and live DisplayAnki Add Note.
   const epubRes = await testEpub(mainWin, doc);
+
+  // Disable Anki again so Phase 2 persistence test stays independent of the mock server.
+  profileOpts.anki.enable = false;
+  await settingsController.setAllSettings(fullOptions);
 
   // Test PDF Shift+Hover, Highlight, and Selected text lookup.
   const pdfRes = await testPdf(mainWin, doc);
@@ -582,6 +644,33 @@ async function exercise() {
   });
   const echoedHeaders = JSON.parse(echoRes.text);
 
+  // Verify native Services.clipboard readers (read-only smoke check + in-memory nsITransferable decoding).
+  const liveClipTextType = typeof Zotero.Yomitan.readClipboardText();
+  const liveClipImg = Zotero.Yomitan.readClipboardImage();
+  const liveClipImgValid = liveClipImg === null || (typeof liveClipImg === "string" && liveClipImg.startsWith("data:image/"));
+
+  const textTrans = Components.classes["@mozilla.org/widget/transferable;1"]
+    .createInstance(Components.interfaces.nsITransferable);
+  textTrans.init(null);
+  textTrans.addDataFlavor("text/unicode");
+  const strWrapper = Components.classes["@mozilla.org/supports-string;1"]
+    .createInstance(Components.interfaces.nsISupportsString);
+  strWrapper.data = "Зотэро-клипборд";
+  textTrans.setTransferData("text/unicode", strWrapper);
+  const decodedClipboardText = Zotero.Yomitan._extractClipboardTextFromTransferable(textTrans);
+
+  const pngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  const pngRaw = atob(pngBase64);
+  const imgStream = Components.classes["@mozilla.org/io/string-input-stream;1"]
+    .createInstance(Components.interfaces.nsIStringInputStream);
+  imgStream.setByteStringData(pngRaw);
+  const imgTrans = Components.classes["@mozilla.org/widget/transferable;1"]
+    .createInstance(Components.interfaces.nsITransferable);
+  imgTrans.init(null);
+  imgTrans.addDataFlavor("image/png");
+  imgTrans.setTransferData("image/png", imgStream);
+  const decodedClipboardImage = Zotero.Yomitan._extractClipboardImageFromTransferable(imgTrans);
+
   await finish({
     version: Zotero.version,
     pid: Services.appinfo.processID,
@@ -613,6 +702,10 @@ async function exercise() {
     allowedHttpsRedirect,
     blockedOversizedResponse,
     echoedHeaders,
+    liveClipTextType,
+    liveClipImgValid,
+    decodedClipboardText,
+    decodedClipboardImage,
     importedTitle,
     dictionaryCountInUi,
     recommendedJaCount,
