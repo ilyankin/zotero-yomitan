@@ -228,6 +228,16 @@ export function installChromeShim(host, context) {
       sendMessage(targetTabId, message, optionsOrCb, maybeCb) {
         const cb = typeof optionsOrCb === "function" ? optionsOrCb : maybeCb;
         const options = typeof optionsOrCb === "object" && optionsOrCb !== null ? optionsOrCb : {};
+        if (message?.action === "frontendSetAllVisibleOverride") {
+          lastError = null;
+          if (typeof cb === "function") cb({result: "zotero-visible-override"});
+          return;
+        }
+        if (message?.action === "frontendClearAllVisibleOverride") {
+          lastError = null;
+          if (typeof cb === "function") cb({result: true});
+          return;
+        }
         host.sendToTab(targetTabId, options.frameId, senderInfo, message).then(
           (response) => {
             lastError = null;

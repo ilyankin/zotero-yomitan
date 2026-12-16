@@ -1409,20 +1409,43 @@ class YomitanHost {
       throw new Error("Screenshot capture is unavailable in this Zotero runtime");
     }
 
-    const rect = new fallbackWin.DOMRect(0, 0, width, height);
-    const bitmap = await winGlobal.drawSnapshot(rect, 1, "white");
+    // Temporarily hide Yomitan highlight overlays so captured Anki screenshots stay clean.
+    const hiddenLayers = [];
     try {
-      const canvas = fallbackWin.document.createElement("canvas");
-      canvas.width = bitmap.width || width;
-      canvas.height = bitmap.height || height;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) throw new Error("Failed to acquire 2D canvas context");
-      ctx.drawImage(bitmap, 0, 0);
-      const mime = format === "jpeg" ? "image/jpeg" : "image/png";
-      const q = typeof quality === "number" ? Math.max(0, Math.min(1, quality / 100)) : 0.92;
-      return mime === "image/jpeg" ? canvas.toDataURL(mime, q) : canvas.toDataURL(mime);
+      for (const subWin of this._collectAllSubWindows(targetWin)) {
+        try {
+          const layer = subWin.document?.getElementById("yomitan-zotero-highlight-layer");
+          if (layer && layer.style.visibility !== "hidden") {
+            hiddenLayers.push({layer, prevVisibility: layer.style.visibility});
+            layer.style.visibility = "hidden";
+          }
+        } catch {}
+      }
+      if (hiddenLayers.length > 0 && typeof fallbackWin.requestAnimationFrame === "function") {
+        await new Promise((resolve) => fallbackWin.requestAnimationFrame(() => resolve()));
+      }
+
+      const rect = new fallbackWin.DOMRect(0, 0, width, height);
+      const bitmap = await winGlobal.drawSnapshot(rect, 1, "white");
+      try {
+        const canvas = fallbackWin.document.createElement("canvas");
+        canvas.width = bitmap.width || width;
+        canvas.height = bitmap.height || height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) throw new Error("Failed to acquire 2D canvas context");
+        ctx.drawImage(bitmap, 0, 0);
+        const mime = format === "jpeg" ? "image/jpeg" : "image/png";
+        const q = typeof quality === "number" ? Math.max(0, Math.min(1, quality / 100)) : 0.92;
+        return mime === "image/jpeg" ? canvas.toDataURL(mime, q) : canvas.toDataURL(mime);
+      } finally {
+        try { bitmap.close?.(); } catch {}
+      }
     } finally {
-      try { bitmap.close?.(); } catch {}
+      for (const {layer, prevVisibility} of hiddenLayers) {
+        try {
+          if (!isDeadObject(layer)) layer.style.visibility = prevVisibility;
+        } catch {}
+      }
     }
   }
 
