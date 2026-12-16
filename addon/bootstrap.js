@@ -1245,6 +1245,23 @@ class YomitanHost {
     return false;
   }
 
+  getActiveSelectionSentence(reader = null) {
+    const rootWin = reader?._iframeWindow;
+    if (!isWindowAlive(rootWin)) return null;
+    for (const subWin of this._collectAllSubWindows(rootWin)) {
+      try {
+        const sel = subWin.getSelection?.();
+        if (sel && sel.rangeCount > 0 && sel.toString().trim()) {
+          const sentence = this.getReaderHandle(subWin)?.extractSelectionSentence?.();
+          if (sentence && typeof sentence.text === "string" && sentence.text.trim()) {
+            return sentence;
+          }
+        }
+      } catch {}
+    }
+    return null;
+  }
+
   async captureScreenshot(format = "png", quality = 92, sourceWin = null) {
     const {hostWin, reader} = this._resolveActiveReader(sourceWin);
     const fallbackWin = isWindowAlive(hostWin) ? hostWin : Zotero.getMainWindow();
@@ -1689,9 +1706,11 @@ function lookupReaderText(reader, doc, text) {
   if (!isWindowAlive(hostWindow)) return;
   const anchor = getSelectionAnchorFromReader(reader, doc);
   const meta = host.getReaderMetadata(reader, reader?.type || "reader", doc?.title || "");
+  const sentence = host.getActiveSelectionSentence(reader);
   void host.lookupTextInPopup(hostWindow, normalized, anchor, {
     optionsContext: {depth: 0, url: meta.url},
     documentTitle: meta.documentTitle,
+    ...(sentence ? {sentence} : {}),
   });
 }
 

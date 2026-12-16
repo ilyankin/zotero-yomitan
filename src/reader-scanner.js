@@ -1,4 +1,5 @@
 import {TextSourceGenerator} from "yomitan/js/dom/text-source-generator.js";
+import {TextSourceRange} from "yomitan/js/dom/text-source-range.js";
 import {TextScanner} from "yomitan/js/language/text-scanner.js";
 import {createHybridApplication} from "./chrome-shim.js";
 
@@ -320,6 +321,25 @@ async function attachReaderWindow(bridge) {
     void applyOptions();
   });
 
+  function extractSelectionSentence() {
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0) return null;
+    try {
+      const source = TextSourceRange.create(selection.getRangeAt(0).cloneRange());
+      return textSourceGenerator.extractSentence(
+        source,
+        Boolean(textScanner._layoutAwareScan),
+        textScanner._sentenceScanExtent ?? 200,
+        Boolean(textScanner._sentenceTerminateAtNewlines),
+        textScanner._sentenceTerminatorMap,
+        textScanner._sentenceForwardQuoteMap,
+        textScanner._sentenceBackwardQuoteMap,
+      );
+    } catch {
+      return null;
+    }
+  }
+
   function lookupCurrentSelection() {
     const selection = window.getSelection();
     const rawText = selection ? selection.toString() : "";
@@ -333,10 +353,12 @@ async function attachReaderWindow(bridge) {
     }
     const anchorRect = getScreenAnchorRect(window, mainWindow, rects);
     const {optionsContext, detail} = getReaderContext();
+    const sentence = extractSelectionSentence();
     void host.lookupTextInPopup(mainWindow, text, anchorRect, {
       optionsContext,
       documentTitle: detail.documentTitle,
       pageTheme: host.getEffectiveTheme?.(mainWindow),
+      ...(sentence ? {sentence} : {}),
     });
     return true;
   }
@@ -397,6 +419,7 @@ async function attachReaderWindow(bridge) {
     textScanner,
     highlight,
     debugState,
+    extractSelectionSentence,
     lookupCurrentSelection,
     resetTransientState,
     scanAt(clientX, clientY) {
