@@ -7,6 +7,14 @@ import {join, resolve} from "node:path";
 
 const zipBin = existsSync("/usr/bin/zip") ? "/usr/bin/zip" : "zip";
 
+function resolveZoteroBin() {
+  if (process.env.ZOTERO_BIN) return process.env.ZOTERO_BIN;
+  const macDefault = "/Applications/Zotero.app/Contents/MacOS/zotero";
+  if (process.platform === "darwin" && existsSync(macDefault)) return macDefault;
+  return "zotero";
+}
+const zoteroBin = resolveZoteroBin();
+
 function createMinimalPdf(text) {
   const escaped = text.replace(/([\\()])/g, "\\$1");
   const stream = `BT\n/F1 24 Tf\n72 720 Td\n(${escaped}) Tj\nET\n`;
@@ -387,7 +395,7 @@ async function launch(phase) {
   await writeFile(join(profile, "phase.txt"), phase);
 
   const proc = spawn(
-    "/Applications/Zotero.app/Contents/MacOS/zotero",
+    zoteroBin,
     ["-no-remote", "-headless", "-profile", profile, "-datadir", data, "-ZoteroDebugText"],
     {
       env: {...process.env, HOME: home, CFFIXED_USER_HOME: home, MOZ_NO_REMOTE: "1", MOZ_HEADLESS: "1"},
@@ -443,6 +451,7 @@ async function launch(phase) {
   }
 }
 
+let testPassed = false;
 try {
   assert.ok(manifest.icons && manifest.icons["48"] === "images/icon48.png", "Expected icons in manifest.json");
   assert.ok(
@@ -607,9 +616,15 @@ try {
     await cp(join(profile, "popup-structured.png"), "dist/popup-structured.png");
   }
   await writeFile("dist/test-results.json", JSON.stringify({first, second}, null, 2) + "\n");
+  testPassed = true;
   console.log("ALL MVP CHECKS PASSED");
 } finally {
   for (const t of slowTimers) clearTimeout(t);
   await new Promise((resolveClose) => mockServer.close(resolveClose));
   await rm(join(extensions, "driver@zotero.local.xpi"), {force: true});
+  if (testPassed && !process.env.KEEP_TEST_PROFILE) {
+    await rm(root, {recursive: true, force: true});
+  } else if (!testPassed) {
+    console.error("Preserved failed test workspace:", root);
+  }
 }
