@@ -1,18 +1,13 @@
-/* Hide browser-extension-only settings sections and controls inside Zotero. */
+/* Hide browser-extension-only settings sections and controls inside Zotero.
+ * Avoid :has() so Zotero 7 (Gecko 115) does not invalidate the selector list;
+ * parent/sibling elements are tagged with .zotero-hidden by src/settings.js.
+ */
 
-/* Entire browser-only sections: Search Window, Clipboard, Accessibility, Security */
+/* Browser-only sidebar links */
 .outline-item[href="#window"],
 .outline-item[href="#clipboard"],
 .outline-item[href="#accessibility"],
 .outline-item[href="#security"],
-.heading-container:has(#window),
-.heading-container:has(#window) + .settings-group,
-div:has(> .heading-container #clipboard),
-div:has(> .heading-container #clipboard) + .settings-group,
-.heading-container:has(#accessibility),
-.heading-container:has(#accessibility) + .settings-group,
-.heading-container:has(#security),
-.heading-container:has(#security) + .settings-group,
 
 /* Unbundled preview sidebar and its mobile FAB toggle */
 .content-right,
@@ -20,33 +15,14 @@ div:has(> .heading-container #clipboard) + .settings-group,
 .popup-preview-outer,
 .fab-container-item-popup-preview,
 
-/* Browser permissions, native messaging (Yomitan API, MeCab), and browser shortcuts */
+/* Browser permissions, keyboard shortcuts, and webpage-only popup CSS */
 #recommended-permissions-notice,
 [data-modal-action="show,permissions"],
 [data-modal-action="show,extension-keyboard-shortcuts"],
-.heading-container:has(#shortcuts) + .settings-group > .settings-item:first-child,
-.settings-item:has([data-permissions-setting="general.enableYomitanApi"]),
-.settings-item:has([data-permissions-setting="parsing.enableMecabParser"]),
-
-/* Browser startup guide, browser storage quota/persistence, and non-Firefox CSS zoom */
-.settings-item:has([data-setting="general.showGuide"]),
-.settings-item:has(#storage-refresh),
-.settings-item:has(#storage-persistent-checkbox),
-.settings-item:has([data-setting="scanning.normalizeCssZoom"]),
-
-/* Webpage-only popup features (search.html, nested iframe popups, root-frame iframe, outer shadow/CSS, browser zoom auto-scale) */
-.settings-item:has([data-setting="scanning.enableOnSearchPage"]),
-.settings-item:has(#nested-popups-enabled),
-.settings-item:has([data-setting="general.showIframePopupsInRootFrame"]),
-.settings-item-group-item:has([data-setting="general.popupOuterTheme"]),
-.settings-item-children-group:has([data-setting="general.popupScaleRelativeToPageZoom"]),
-.custom-popup-css-header:has(+ #custom-popup-outer-css),
 #custom-popup-outer-css,
 
-/* Browser-only input prevention items inside modal (search page & browser back/forward) */
-.input-prevention-option-list-item:has([data-setting$=".onSearchPages"]),
-.input-prevention-option-list-item:has([data-setting$=".onSearchQuery"]),
-.input-prevention-option-list:has([data-setting^="scanning.preventBackForward"]) {
+/* Browser-only sections and rows tagged by hideBrowserOnlySettings() */
+.zotero-hidden {
   display: none !important;
 }
 

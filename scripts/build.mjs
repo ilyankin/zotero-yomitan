@@ -501,7 +501,7 @@ export class TemplateRendererProxy {
     outdir: stage,
     bundle: true,
     format: "iife",
-    target: "firefox140",
+    target: "firefox115",
     alias: {yomitan: join(vendor, "ext")},
     plugins: [zoteroPlatformPlugin],
     legalComments: "eof",

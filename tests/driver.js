@@ -436,31 +436,58 @@ async function exercise() {
   const advCheckbox = settingsWin.document.getElementById("advanced-checkbox");
   advCheckbox.click();
   await new Promise((r) => setTimeout(r, 150));
-  const hiddenSelectors = [
-    '.outline-item[href="#window"]',
-    '.outline-item[href="#clipboard"]',
-    '.outline-item[href="#accessibility"]',
-    '.outline-item[href="#security"]',
-    ".heading-container:has(#window) + .settings-group",
-    "div:has(> .heading-container #clipboard) + .settings-group",
-    ".heading-container:has(#accessibility) + .settings-group",
-    ".heading-container:has(#security) + .settings-group",
-    '.settings-item:has([data-permissions-setting="general.enableYomitanApi"])',
-    '.settings-item:has([data-permissions-setting="parsing.enableMecabParser"])',
-    '.settings-item:has([data-setting="general.showGuide"])',
-    ".settings-item:has(#storage-persistent-checkbox)",
-    '.settings-item:has([data-setting="scanning.normalizeCssZoom"])',
-    '.settings-item:has([data-setting="scanning.enableOnSearchPage"])',
-    ".settings-item:has(#nested-popups-enabled)",
-    '.settings-item:has([data-setting="general.showIframePopupsInRootFrame"])',
-    '.settings-item-group-item:has([data-setting="general.popupOuterTheme"])',
-    '.settings-item-children-group:has([data-setting="general.popupScaleRelativeToPageZoom"])',
+  const sdoc = settingsWin.document;
+  const hiddenControls = [
+    ['.outline-item[href="#window"]', sdoc.querySelector('.outline-item[href="#window"]')],
+    ['.outline-item[href="#clipboard"]', sdoc.querySelector('.outline-item[href="#clipboard"]')],
+    ['.outline-item[href="#accessibility"]', sdoc.querySelector('.outline-item[href="#accessibility"]')],
+    ['.outline-item[href="#security"]', sdoc.querySelector('.outline-item[href="#security"]')],
+    ["#window settings-group", sdoc.getElementById("window")?.closest(".heading-container")?.nextElementSibling],
+    [
+      "#clipboard settings-group",
+      sdoc.getElementById("clipboard")?.closest(".heading-container")?.parentElement?.nextElementSibling,
+    ],
+    [
+      "#accessibility settings-group",
+      sdoc.getElementById("accessibility")?.closest(".heading-container")?.nextElementSibling,
+    ],
+    ["#security settings-group", sdoc.getElementById("security")?.closest(".heading-container")?.nextElementSibling],
+    [
+      "general.enableYomitanApi",
+      sdoc.querySelector('[data-permissions-setting="general.enableYomitanApi"]')?.closest(".settings-item"),
+    ],
+    [
+      "parsing.enableMecabParser",
+      sdoc.querySelector('[data-permissions-setting="parsing.enableMecabParser"]')?.closest(".settings-item"),
+    ],
+    ["general.showGuide", sdoc.querySelector('[data-setting="general.showGuide"]')?.closest(".settings-item")],
+    ["#storage-persistent-checkbox", sdoc.getElementById("storage-persistent-checkbox")?.closest(".settings-item")],
+    [
+      "scanning.normalizeCssZoom",
+      sdoc.querySelector('[data-setting="scanning.normalizeCssZoom"]')?.closest(".settings-item"),
+    ],
+    [
+      "scanning.enableOnSearchPage",
+      sdoc.querySelector('[data-setting="scanning.enableOnSearchPage"]')?.closest(".settings-item"),
+    ],
+    ["#nested-popups-enabled", sdoc.getElementById("nested-popups-enabled")?.closest(".settings-item")],
+    [
+      "general.showIframePopupsInRootFrame",
+      sdoc.querySelector('[data-setting="general.showIframePopupsInRootFrame"]')?.closest(".settings-item"),
+    ],
+    [
+      "general.popupOuterTheme",
+      sdoc.querySelector('[data-setting="general.popupOuterTheme"]')?.closest(".settings-item-group-item"),
+    ],
+    [
+      "general.popupScaleRelativeToPageZoom",
+      sdoc.querySelector('[data-setting="general.popupScaleRelativeToPageZoom"]')?.closest(".settings-item-children-group"),
+    ],
   ];
   const leakedBrowserControls = [];
-  for (const sel of hiddenSelectors) {
-    const el = settingsWin.document.querySelector(sel);
+  for (const [label, el] of hiddenControls) {
     if (!el || settingsWin.getComputedStyle(el).display !== "none") {
-      leakedBrowserControls.push(sel);
+      leakedBrowserControls.push(label);
     }
   }
   advCheckbox.click();
