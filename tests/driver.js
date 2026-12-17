@@ -558,12 +558,14 @@ async function exercise() {
     anki.apiKey = prevAnkiKey;
   }
 
-  // Verify RequestBuilder.fetchAnonymous (2 calls to verify Set-Cookie is never stored/replayed).
+  // Verify RequestBuilder.fetchAnonymous (2 calls to verify Set-Cookie is never stored/replayed) and auto UA policy.
   const anonResp1 = await backend._requestBuilder.fetchAnonymous(`${MOCK_HTTP_BASE}/anon-audio`, {method: "GET"});
   const anonText1 = await anonResp1.text();
   const anonResp2 = await backend._requestBuilder.fetchAnonymous(`${MOCK_HTTP_BASE}/anon-audio`, {method: "GET"});
   const anonContentType = anonResp2.headers.get("content-type") || "";
   const anonText2 = await anonResp2.text();
+  const wikimediaAutoUa = Zotero.Yomitan.resolveHttpUserAgent("auto", "https://commons.wikimedia.org/w/api.php");
+  const jishoAutoUa = Zotero.Yomitan.resolveHttpUserAgent("auto", "https://jisho.org/search/test");
 
   // Verify AbortSignal -> cancellerReceiver cancellation.
   const bgWin = Zotero.Yomitan._bgFrame.contentWindow;
@@ -581,8 +583,58 @@ async function exercise() {
   }
   const abortElapsedMs = Date.now() - abortStart;
 
+  // Verify inactivityTimeout aborts stalled downloads cleanly with TimeoutError.
+  const inactivityStart = Date.now();
+  let inactivityErrorName = "";
+  try {
+    await Zotero.Yomitan.httpRequest("GET", `${MOCK_HTTP_BASE}/stall`, {
+      responseType: "arraybuffer",
+      timeout: 0,
+      inactivityTimeout: 250,
+    });
+  } catch (err) {
+    inactivityErrorName = String(err?.name || "");
+  }
+  const inactivityElapsedMs = Date.now() - inactivityStart;
+
   // Verify Backend._onApiFetchLocalAudioData works without CORS headers.
   const localAudio = await backend._onApiFetchLocalAudioData({url: `${MOCK_HTTP_BASE}/local-audio`});
+
+  // Verify settings DictionaryEntry.checkForUpdate and DictionaryImportController._generateFilesFromUrls via Zotero.HTTP.request.
+  let dictUpdateDetected = false;
+  let dictUpdateDownloadUrl = "";
+  const dictEntry = settingsWin.__yomitanSettings.dictionaryController._dictionaryEntries?.[0];
+  if (dictEntry) {
+    const prevInfo = dictEntry._dictionaryInfo;
+    try {
+      dictEntry._dictionaryInfo = {
+        ...prevInfo,
+        isUpdatable: true,
+        revision: "2025.01.01",
+        indexUrl: `${MOCK_HTTP_BASE}/dict-index.json`,
+        downloadUrl: `${MOCK_HTTP_BASE}/dict-download.zip`,
+      };
+      dictUpdateDetected = await dictEntry.checkForUpdate();
+      dictUpdateDownloadUrl = String(dictEntry.updateDownloadUrl || "");
+    } finally {
+      dictEntry._dictionaryInfo = prevInfo;
+      dictEntry.hideUpdatesAvailableButton();
+    }
+  }
+
+  let dictUrlDownloadSize = 0;
+  let dictUrlProgressEvents = 0;
+  const importController = settingsWin.__yomitanSettings.dictionaryImportController;
+  for await (const file of importController._generateFilesFromUrls(
+    [`${MOCK_HTTP_BASE}/dict-download.zip`, "   "],
+    (evt) => {
+      if (evt && evt.nextStep === false && evt.count > 0) {
+        dictUrlProgressEvents++;
+      }
+    },
+  )) {
+    dictUrlDownloadSize = file.size;
+  }
 
   // Verify non-HTTP(S) schemes are strictly rejected by host.httpRequest.
   let blockedFileScheme = false;
@@ -636,6 +688,7 @@ async function exercise() {
   const echoRes = await Zotero.Yomitan.httpRequest("GET", `${MOCK_HTTP_BASE}/echo-headers`, {
     headers: {
       Host: "evil.example",
+      Referer: "chrome://yomitan/content/settings.html",
       "Proxy-Authorization": "Basic leaked",
       Upgrade: "h2c",
       Cookie: "a=b",
@@ -690,9 +743,17 @@ async function exercise() {
     anonText1,
     anonText2,
     anonContentType,
+    wikimediaAutoUa,
+    jishoAutoUa,
     abortErrorName,
     abortElapsedMs,
+    inactivityErrorName,
+    inactivityElapsedMs,
     localAudio,
+    dictUpdateDetected,
+    dictUpdateDownloadUrl,
+    dictUrlDownloadSize,
+    dictUrlProgressEvents,
     blockedFileScheme,
     blockedChromeScheme,
     redirectOkText,

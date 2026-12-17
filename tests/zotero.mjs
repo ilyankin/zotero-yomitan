@@ -128,13 +128,22 @@ const mockStats = {
   optionsCount: 0,
   ankiOrigins: [],
   ankiCookies: [],
+  ankiAccepts: [],
+  ankiUserAgents: [],
+  ankiReferers: [],
   ankiActions: [],
   ankiKeys: [],
   storedMedia: [],
   addedNotes: [],
   anonOrigins: [],
   anonCookies: [],
+  anonUserAgents: [],
+  anonReferers: [],
   localAudioCookies: [],
+  localAudioAccepts: [],
+  localAudioUserAgents: [],
+  dictIndexHeaders: [],
+  dictDownloadHeaders: [],
 };
 const slowTimers = new Set();
 
@@ -205,6 +214,9 @@ const mockServer = http.createServer((req, res) => {
   if (urlPath === "/anki" && req.method === "POST") {
     mockStats.ankiOrigins.push(req.headers.origin ?? null);
     mockStats.ankiCookies.push(req.headers.cookie ?? null);
+    mockStats.ankiAccepts.push(req.headers.accept ?? null);
+    mockStats.ankiUserAgents.push(req.headers["user-agent"] ?? null);
+    mockStats.ankiReferers.push(req.headers.referer ?? null);
     let raw = "";
     req.setEncoding("utf8");
     req.on("data", (chunk) => { raw += chunk; });
@@ -226,6 +238,8 @@ const mockServer = http.createServer((req, res) => {
   if (urlPath === "/anon-audio") {
     mockStats.anonOrigins.push(req.headers.origin ?? null);
     mockStats.anonCookies.push(req.headers.cookie ?? null);
+    mockStats.anonUserAgents.push(req.headers["user-agent"] ?? null);
+    mockStats.anonReferers.push(req.headers.referer ?? null);
     res.writeHead(200, {
       "Content-Type": "audio/mpeg",
       "Set-Cookie": "yomitan_test_cookie=leaked; Path=/",
@@ -235,8 +249,52 @@ const mockServer = http.createServer((req, res) => {
   }
   if (urlPath === "/local-audio") {
     mockStats.localAudioCookies.push(req.headers.cookie ?? null);
+    mockStats.localAudioAccepts.push(req.headers.accept ?? null);
+    mockStats.localAudioUserAgents.push(req.headers["user-agent"] ?? null);
     res.writeHead(200, {"Content-Type": "audio/mpeg"});
     res.end(Buffer.from("ID3local"));
+    return;
+  }
+  if (urlPath === "/dict-index.json") {
+    mockStats.dictIndexHeaders.push({...req.headers});
+    res.writeHead(200, {"Content-Type": "application/json"});
+    res.end(JSON.stringify({
+      title: "Test Dictionary",
+      format: 3,
+      revision: "2026.12.22",
+      sequenced: true,
+      isUpdatable: true,
+      indexUrl: `${mockHttpBase}/dict-index.json`,
+      downloadUrl: `${mockHttpBase}/dict-download.zip`,
+    }));
+    return;
+  }
+  if (urlPath === "/dict-download.zip") {
+    mockStats.dictDownloadHeaders.push({...req.headers});
+    readFile(dictZipPath).then((buf) => {
+      res.writeHead(200, {
+        "Content-Type": "application/zip",
+        "Content-Length": String(buf.byteLength),
+      });
+      res.end(buf);
+    }).catch(() => {
+      res.writeHead(500);
+      res.end("read failed");
+    });
+    return;
+  }
+  if (urlPath === "/stall") {
+    res.writeHead(200, {"Content-Type": "application/octet-stream", "Content-Length": "1048576"});
+    res.write(Buffer.alloc(16, 0x42));
+    const t = setTimeout(() => {
+      slowTimers.delete(t);
+      if (!res.writableEnded) res.end();
+    }, 10000);
+    slowTimers.add(t);
+    req.on("close", () => {
+      clearTimeout(t);
+      slowTimers.delete(t);
+    });
     return;
   }
   if (urlPath === "/redirect-ok") {
@@ -412,17 +470,43 @@ try {
   assert.ok(mockStats.ankiActions.includes("version") && mockStats.ankiActions.includes("deckNames") && mockStats.ankiActions.includes("addNote"));
   assert.ok(mockStats.ankiOrigins.length >= 3 && mockStats.ankiOrigins.every((o) => o === null), "Expected no Origin header on AnkiConnect requests");
   assert.ok(mockStats.ankiCookies.length >= 3 && mockStats.ankiCookies.every((c) => c === null), "Expected no Cookie header on AnkiConnect requests");
+  assert.ok(mockStats.ankiReferers.length >= 3 && mockStats.ankiReferers.every((r) => r === null), "Expected no Referer header on AnkiConnect requests");
+  assert.ok(mockStats.ankiAccepts.length >= 3 && mockStats.ankiAccepts.every((a) => a === "application/json"), "Expected Accept: application/json on AnkiConnect requests");
+  assert.ok(mockStats.ankiUserAgents.length >= 3 && mockStats.ankiUserAgents.every((ua) => /^ZoteroYomitan\/[0-9.]+ \(.*Zotero /.test(ua || "")), `Expected ZoteroYomitan User-Agent on AnkiConnect requests, got: ${JSON.stringify(mockStats.ankiUserAgents)}`);
   assert.ok(mockStats.ankiKeys.length >= 3 && mockStats.ankiKeys.every((k) => k === "secret-test-key"));
   assert.equal(first.anonText1, "ID3mock-audio");
   assert.equal(first.anonText2, "ID3mock-audio");
   assert.equal(first.anonContentType, "audio/mpeg");
   assert.ok(mockStats.anonOrigins.length >= 3 && mockStats.anonOrigins.every((o) => o === mockHttpBase), "Expected target Origin on fetchAnonymous");
   assert.ok(mockStats.anonCookies.length >= 3 && mockStats.anonCookies.every((c) => c === null), "Expected Set-Cookie never persisted/replayed in fetchAnonymous");
+  assert.ok(mockStats.anonReferers.length >= 3 && mockStats.anonReferers.every((r) => r === null), "Expected no Referer header in fetchAnonymous");
+  assert.ok(mockStats.anonUserAgents.length >= 3 && mockStats.anonUserAgents.every((ua) => /Mozilla\/5\.0.*Zotero\//.test(ua || "")), "Expected Gecko/Zotero UA on non-Wikimedia fetchAnonymous requests");
+  assert.ok(/^ZoteroYomitan\/[0-9.]+ \(.*Zotero /.test(first.wikimediaAutoUa || ""), `Expected Wikimedia-compliant app UA for commons.wikimedia.org, got: ${first.wikimediaAutoUa}`);
+  assert.equal(first.jishoAutoUa, null, "Expected non-Wikimedia audio host to keep default Gecko UA under userAgent=auto");
   assert.equal(first.abortErrorName, "AbortError", "Expected AbortSignal to cancel Zotero.HTTP.request");
   assert.ok(first.abortElapsedMs < 4000, `Expected fast abort, got ${first.abortElapsedMs}ms`);
+  assert.equal(first.inactivityErrorName, "TimeoutError", "Expected inactivityTimeout to abort stalled download with TimeoutError");
+  assert.ok(first.inactivityElapsedMs < 4000, `Expected fast inactivity timeout, got ${first.inactivityElapsedMs}ms`);
   assert.equal(first.localAudio?.contentType, "audio/mpeg");
   assert.equal(Buffer.from(first.localAudio?.data || "", "base64").toString("utf8"), "ID3local");
   assert.deepEqual(mockStats.localAudioCookies, [null]);
+  assert.deepEqual(mockStats.localAudioAccepts, ["audio/*, */*;q=0.5"]);
+  assert.ok(mockStats.localAudioUserAgents.every((ua) => /^ZoteroYomitan\/[0-9.]+ \(.*Zotero /.test(ua || "")), `Expected ZoteroYomitan UA on local audio, got: ${JSON.stringify(mockStats.localAudioUserAgents)}`);
+  assert.equal(first.dictUpdateDetected, true, "Expected DictionaryEntry.checkForUpdate to detect newer revision via Zotero.HTTP.request");
+  assert.equal(first.dictUpdateDownloadUrl, `${mockHttpBase}/dict-download.zip`);
+  assert.equal(mockStats.dictIndexHeaders.length, 1);
+  assert.equal(mockStats.dictIndexHeaders[0].accept, "application/json");
+  assert.ok(/^ZoteroYomitan\/[0-9.]+ \(.*Zotero /.test(mockStats.dictIndexHeaders[0]["user-agent"] || ""), `Unexpected dict index UA: ${mockStats.dictIndexHeaders[0]["user-agent"]}`);
+  assert.equal(mockStats.dictIndexHeaders[0].cookie, undefined);
+  assert.equal(mockStats.dictIndexHeaders[0].referer, undefined);
+  const expectedZipSize = (await readFile(dictZipPath)).byteLength;
+  assert.equal(first.dictUrlDownloadSize, expectedZipSize, "Expected DictionaryImportController._generateFilesFromUrls to download full ZIP via Zotero.HTTP.request");
+  assert.ok(first.dictUrlProgressEvents > 0, "Expected download progress events from Zotero.HTTP.request");
+  assert.equal(mockStats.dictDownloadHeaders.length, 1);
+  assert.equal(mockStats.dictDownloadHeaders[0].accept, "application/zip, application/octet-stream, */*;q=0.5");
+  assert.ok(/^ZoteroYomitan\/[0-9.]+ \(.*Zotero /.test(mockStats.dictDownloadHeaders[0]["user-agent"] || ""), `Unexpected dict download UA: ${mockStats.dictDownloadHeaders[0]["user-agent"]}`);
+  assert.equal(mockStats.dictDownloadHeaders[0].cookie, undefined);
+  assert.equal(mockStats.dictDownloadHeaders[0].referer, undefined);
   assert.equal(first.blockedFileScheme, true, "Expected file:// URL to be blocked");
   assert.equal(first.blockedChromeScheme, true, "Expected chrome:// URL to be blocked");
   assert.equal(first.redirectOkText, "ID3mock-audio", "Expected legitimate redirect to succeed");
@@ -435,6 +519,7 @@ try {
   assert.equal(first.echoedHeaders["proxy-authorization"], undefined, "Expected Proxy-Authorization header to be stripped");
   assert.equal(first.echoedHeaders.upgrade, undefined, "Expected Upgrade header to be stripped");
   assert.equal(first.echoedHeaders.cookie, undefined, "Expected Cookie header to be stripped");
+  assert.equal(first.echoedHeaders.referer, undefined, "Expected Referer header to be stripped");
   assert.equal(first.echoedHeaders.host, `127.0.0.1:${mockPort}`, "Expected Host override to be ignored");
   assert.equal(first.liveClipTextType, "string");
   assert.equal(first.liveClipImgValid, true);
