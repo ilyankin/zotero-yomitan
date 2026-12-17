@@ -335,6 +335,10 @@ export function installChromeShim(host, context) {
         noCache,
         followRedirects,
         timeout: extra.timeout,
+        inactivityTimeout: extra.inactivityTimeout,
+        maxResponseBytes: extra.maxResponseBytes,
+        userAgent: extra.userAgent,
+        onProgress: extra.onProgress,
       });
 
       const headers = new Headers();

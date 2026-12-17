@@ -141,7 +141,7 @@ try {
         if (!patched.includes(localAudioTarget)) throw new Error("Review Yomitan backend local audio fetch patch");
         patched = patched.replace(
           localAudioTarget,
-          "async _onApiFetchLocalAudioData({url}) {\n        const response = typeof globalThis.__yomitanFetch === 'function' ? await globalThis.__yomitanFetch(url, {method: 'GET'}, {anon: true, noCache: true, timeout: 15000}) : await fetch(url);",
+          "async _onApiFetchLocalAudioData({url}) {\n        const response = typeof globalThis.__yomitanFetch === 'function' ? await globalThis.__yomitanFetch(url, {method: 'GET', headers: {'Accept': 'audio/*, */*;q=0.5'}}, {anon: true, noCache: true, timeout: 15000, userAgent: 'app'}) : await fetch(url);",
         );
         return {contents: patched};
       });
@@ -170,6 +170,7 @@ try {
                     cache: 'no-store',
                     headers: {
                         'Content-Type': 'application/json',
+                        'Accept': 'application/json',
                     },
                     redirect: 'manual',
                     body: JSON.stringify(body),
@@ -178,6 +179,7 @@ try {
                     noCache: true,
                     followRedirects: false,
                     timeout: action === 'sync' ? 60000 : 15000,
+                    userAgent: 'app',
                 }) :
                 await fetch(this._server, {
                     method: 'POST',
@@ -208,6 +210,7 @@ try {
                 anon: true,
                 origin: originUrl,
                 timeout: 30000,
+                userAgent: 'auto',
             });
         }`,
           ),
@@ -241,12 +244,137 @@ try {
         return {contents: source.replace(target, "image")};
       });
 
+      builder.onLoad({filter: /pages[\\/]settings[\\/]dictionary-controller\.js$/}, async ({path}) => {
+        const source = await readFile(path, "utf8");
+        const target = "        const response = await fetch(indexUrl);";
+        if (!source.includes(target)) throw new Error("Review Yomitan dictionary-controller checkForUpdate HTTP patch");
+        return {
+          contents: source.replace(
+            target,
+            `        const response = typeof globalThis.__yomitanFetch === 'function' ?
+            await globalThis.__yomitanFetch(indexUrl, {
+                method: 'GET',
+                headers: {'Accept': 'application/json'},
+            }, {
+                anon: true,
+                noCache: false,
+                timeout: 30000,
+                userAgent: 'app',
+            }) :
+            await fetch(indexUrl);
+        if (!response.ok) {
+            throw new Error(\`Failed to fetch dictionary index (\${response.status})\`);
+        }`,
+          ),
+        };
+      });
+
       builder.onLoad({filter: /pages[\\/]settings[\\/]dictionary-import-controller\.js$/}, async ({path}) => {
         const source = await readFile(path, "utf8");
-        const target = "const url = '../../data/recommended-dictionaries.json';";
-        if (!source.includes(target)) throw new Error("Review Yomitan recommended-dictionaries URL patch");
+        const recTarget = "const url = '../../data/recommended-dictionaries.json';";
+        if (!source.includes(recTarget)) throw new Error("Review Yomitan recommended-dictionaries URL patch");
+        const urlImportTarget = `        for (const url of urls) {
+            onProgress({nextStep: true, index: 0, count: 0});
+
+            try {
+                const xhr = new XMLHttpRequest();
+                xhr.open('GET', url.trim(), true);
+                xhr.responseType = 'blob';
+
+                xhr.onprogress = (event) => {
+                    if (event.lengthComputable) {
+                        onProgress({nextStep: false, index: event.loaded, count: event.total});
+                    }
+                };
+
+                /** @type {Promise<File>} */
+                const blobPromise = new Promise((resolve, reject) => {
+                    xhr.onload = () => {
+                        if (xhr.status === 200) {
+                            if (xhr.response instanceof Blob) {
+                                resolve(new File([xhr.response], 'fileFromURL'));
+                            } else {
+                                reject(new Error(\`Failed to fetch blob from \${url}\`));
+                            }
+                        } else {
+                            reject(new Error(\`Failed to fetch the URL: \${url}\`));
+                        }
+                    };
+
+                    xhr.onerror = () => {
+                        reject(new Error(\`Error fetching URL: \${url}\`));
+                    };
+                });
+
+                xhr.send();
+
+                const file = await blobPromise;
+                yield file;
+            } catch (error) {
+                log.error(error);
+            }
+        }`;
+        if (!source.includes(urlImportTarget)) throw new Error("Review Yomitan dictionary-import-controller URL download HTTP patch");
         return {
-          contents: source.replace(target, "const url = chrome.runtime.getURL('/data/recommended-dictionaries.json');"),
+          contents: source
+            .replace(recTarget, "const url = chrome.runtime.getURL('/data/recommended-dictionaries.json');")
+            .replace(
+              urlImportTarget,
+              `        for (const url of urls) {
+            const trimmedUrl = url.trim();
+            if (!trimmedUrl) { continue; }
+            onProgress({nextStep: true, index: 0, count: 0});
+
+            try {
+                if (typeof globalThis.__yomitanFetch === 'function') {
+                    const response = await globalThis.__yomitanFetch(trimmedUrl, {
+                        method: 'GET',
+                        headers: {'Accept': 'application/zip, application/octet-stream, */*;q=0.5'},
+                    }, {
+                        anon: true,
+                        noCache: false,
+                        timeout: 0,
+                        inactivityTimeout: 60000,
+                        maxResponseBytes: 512 * 1024 * 1024,
+                        userAgent: 'app',
+                        onProgress: (loaded, total, lengthComputable) => {
+                            if (lengthComputable) {
+                                onProgress({nextStep: false, index: loaded, count: total});
+                            }
+                        },
+                    });
+                    if (!response.ok) {
+                        throw new Error(\`Failed to fetch the URL (\${response.status}): \${trimmedUrl}\`);
+                    }
+                    const buffer = await response.arrayBuffer();
+                    yield new File([buffer], 'fileFromURL');
+                    continue;
+                }
+                const xhr = new XMLHttpRequest();
+                xhr.open('GET', trimmedUrl, true);
+                xhr.responseType = 'blob';
+                xhr.onprogress = (event) => {
+                    if (event.lengthComputable) {
+                        onProgress({nextStep: false, index: event.loaded, count: event.total});
+                    }
+                };
+                const blobPromise = new Promise((resolve, reject) => {
+                    xhr.onload = () => {
+                        if (xhr.status === 200 && xhr.response instanceof Blob) {
+                            resolve(new File([xhr.response], 'fileFromURL'));
+                        } else {
+                            reject(new Error(\`Failed to fetch the URL: \${trimmedUrl}\`));
+                        }
+                    };
+                    xhr.onerror = () => reject(new Error(\`Error fetching URL: \${trimmedUrl}\`));
+                });
+                xhr.send();
+                yield await blobPromise;
+            } catch (error) {
+                log.error(error);
+            }
+        }`,
+            ),
         };
       });
 

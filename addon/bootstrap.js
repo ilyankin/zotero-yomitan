@@ -33,6 +33,8 @@ let useMenuManager = false;
 const FORBIDDEN_REQUEST_HEADERS = new Set([
   "cookie",
   "host",
+  "referer",
+  "user-agent",
   "connection",
   "keep-alive",
   "transfer-encoding",
@@ -44,6 +46,8 @@ const FORBIDDEN_REQUEST_HEADERS = new Set([
 ]);
 
 const DEFAULT_MAX_HTTP_RESPONSE_BYTES = 25 * 1024 * 1024;
+const WIKIMEDIA_USER_AGENT_HOST_RE = /(^|\.)(wikimedia|wiktionary|wikipedia|lingualibre)\.org$/i;
+const DEFAULT_HOMEPAGE_URL = "https://github.com/yomidevs/yomitan";
 
 function isLoopbackHost(hostname) {
   const h = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "");
@@ -249,10 +253,11 @@ function detectPlatformInfo() {
 }
 
 class YomitanHost {
-  constructor({pluginId = PLUGIN_ID, pluginVersion = "0.2.0", rootURI = ""} = {}) {
+  constructor({pluginId = PLUGIN_ID, pluginVersion = "0.2.0", rootURI = "", homepageUrl = DEFAULT_HOMEPAGE_URL} = {}) {
     this.pluginId = pluginId;
     this.pluginVersion = pluginVersion;
     this.rootURI = rootURI;
+    this.homepageUrl = homepageUrl || DEFAULT_HOMEPAGE_URL;
     this.platformInfo = detectPlatformInfo();
     this.uiLocale = (typeof Zotero !== "undefined" && Zotero.locale) || "en-US";
 
@@ -917,6 +922,31 @@ class YomitanHost {
     }
   }
 
+  getAppUserAgent() {
+    // Avoid the literal "Zotero/" substring so Zotero.VersionHeader's
+    // http-on-modify-request hook does not splice "Firefox/<ver> " mid-token.
+    const zoteroVer = (typeof Zotero !== "undefined" && Zotero.version) ? `Zotero ${Zotero.version}` : "Zotero";
+    const infoParts = [];
+    if (this.homepageUrl && /^https?:\/\//i.test(this.homepageUrl)) {
+      infoParts.push(`+${this.homepageUrl}`);
+    }
+    infoParts.push(zoteroVer);
+    return `ZoteroYomitan/${this.pluginVersion} (${infoParts.join("; ")})`;
+  }
+
+  resolveHttpUserAgent(mode, url) {
+    if (mode === "app") return this.getAppUserAgent();
+    if (mode === "auto") {
+      try {
+        const hostname = new URL(String(url)).hostname;
+        if (WIKIMEDIA_USER_AGENT_HOST_RE.test(hostname)) {
+          return this.getAppUserAgent();
+        }
+      } catch {}
+    }
+    return null;
+  }
+
   async httpRequest(method, url, options = {}) {
     const allowedMethods = new Set(["GET", "POST", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS"]);
     const normalizedMethod = String(method || "GET").trim().toUpperCase();
@@ -1000,14 +1030,32 @@ class YomitanHost {
     const timeout = typeof options.timeout === "number" && Number.isFinite(options.timeout) && options.timeout >= 0
       ? options.timeout
       : 30000;
+    const inactivityTimeout = typeof options.inactivityTimeout === "number" && Number.isFinite(options.inactivityTimeout) && options.inactivityTimeout > 0
+      ? options.inactivityTimeout
+      : 0;
     const maxResponseBytes = typeof options.maxResponseBytes === "number" && Number.isFinite(options.maxResponseBytes) && options.maxResponseBytes > 0
       ? options.maxResponseBytes
       : DEFAULT_MAX_HTTP_RESPONSE_BYTES;
+    const userAgentMode = typeof options.userAgent === "string" ? options.userAgent : "default";
+    const initialUserAgent = this.resolveHttpUserAgent(userAgentMode, parsedUrl.href);
+    if (initialUserAgent) {
+      cleanHeaders["User-Agent"] = initialUserAgent;
+    }
+    const onProgress = typeof options.onProgress === "function" ? options.onProgress : null;
 
     let cancelFn = null;
     let sizeExceededError = null;
     let redirectBlockedError = null;
+    let inactivityTimedOut = false;
+    let inactivityTimer = null;
+    const clearInactivityTimer = () => {
+      if (inactivityTimer !== null) {
+        try { inactivityTimer.cancel(); } catch {}
+        inactivityTimer = null;
+      }
+    };
     const onAbort = () => {
+      clearInactivityTimer();
       try { cancelFn?.(); } catch {}
     };
     if (signal && typeof signal.addEventListener === "function") {
@@ -1037,14 +1085,35 @@ class YomitanHost {
             const httpChannel = xmlhttp.channel.QueryInterface(Components.interfaces.nsIHttpChannel);
             httpChannel.setRequestHeader("Origin", customOrigin, false);
           }
+          const resetInactivityTimer = () => {
+            if (!inactivityTimeout) return;
+            clearInactivityTimer();
+            const timer = Components.classes["@mozilla.org/timer;1"]
+              .createInstance(Components.interfaces.nsITimer);
+            inactivityTimer = timer;
+            timer.initWithCallback(
+              () => {
+                if (inactivityTimer !== timer) return;
+                inactivityTimer = null;
+                inactivityTimedOut = true;
+                try { xmlhttp.abort(); } catch {}
+              },
+              inactivityTimeout,
+              Components.interfaces.nsITimer.TYPE_ONE_SHOT,
+            );
+          };
+          resetInactivityTimer();
+          xmlhttp.addEventListener("loadend", clearInactivityTimer, {once: true});
           const abortForSize = (observedBytes) => {
             if (sizeExceededError) return;
             sizeExceededError = new Error(
               `HTTP response exceeded maximum size limit (${observedBytes} > ${maxResponseBytes} bytes)`,
             );
+            clearInactivityTimer();
             try { xmlhttp.abort(); } catch {}
           };
           xmlhttp.addEventListener("readystatechange", () => {
+            resetInactivityTimer();
             if (xmlhttp.readyState === 2) {
               try {
                 const cl = Number.parseInt(xmlhttp.getResponseHeader("Content-Length") || "", 10);
@@ -1055,9 +1124,18 @@ class YomitanHost {
             }
           });
           xmlhttp.addEventListener("progress", (evt) => {
-            const observed = Math.max(Number(evt?.loaded || 0), Number(evt?.total || 0));
+            resetInactivityTimer();
+            const loaded = Number(evt?.loaded || 0);
+            const total = Number(evt?.total || 0);
+            const observed = Math.max(loaded, total);
             if (observed > maxResponseBytes) {
               abortForSize(observed);
+              return;
+            }
+            if (onProgress) {
+              try {
+                onProgress(loaded, total, Boolean(evt?.lengthComputable));
+              } catch {}
             }
           });
         } catch (err) {
@@ -1074,7 +1152,7 @@ class YomitanHost {
 
     if (followRedirects) {
       requestOptions.notificationCallbacks = {
-        asyncOnChannelRedirect(oldChannel, newChannel, _flags, callback) {
+        asyncOnChannelRedirect: (oldChannel, newChannel, _flags, callback) => {
           const newSpec = newChannel?.URI?.spec;
           const reason = getRedirectBlockReason(oldChannel?.URI?.spec, newSpec);
           if (reason) {
@@ -1087,10 +1165,16 @@ class YomitanHost {
             if (anon && newChannel) {
               newChannel.loadFlags |= Components.interfaces.nsIRequest.LOAD_ANONYMOUS;
             }
-            if (customOrigin && newChannel && newSpec) {
-              const targetOrigin = new URL(newSpec).origin;
+            if (newChannel && newSpec) {
               const httpChannel = newChannel.QueryInterface(Components.interfaces.nsIHttpChannel);
-              httpChannel.setRequestHeader("Origin", targetOrigin, false);
+              if (customOrigin) {
+                const targetOrigin = new URL(newSpec).origin;
+                httpChannel.setRequestHeader("Origin", targetOrigin, false);
+              }
+              const redirectUa = this.resolveHttpUserAgent(userAgentMode, newSpec);
+              if (redirectUa) {
+                httpChannel.setRequestHeader("User-Agent", redirectUa, false);
+              }
             }
           } catch {}
           callback.onRedirectVerifyCallback(Components.results.NS_OK);
@@ -1104,6 +1188,11 @@ class YomitanHost {
     } catch (err) {
       if (redirectBlockedError) throw redirectBlockedError;
       if (sizeExceededError) throw sizeExceededError;
+      if (inactivityTimedOut) {
+        const timeoutErr = new Error(`Request timed out after ${inactivityTimeout} ms of inactivity`);
+        timeoutErr.name = "TimeoutError";
+        throw timeoutErr;
+      }
       if (Zotero.HTTP.CancelledException && err instanceof Zotero.HTTP.CancelledException) {
         const abortErr = new Error("Request aborted");
         abortErr.name = "AbortError";
@@ -1116,6 +1205,7 @@ class YomitanHost {
       }
       throw err instanceof Error ? err : new Error(String(err));
     } finally {
+      clearInactivityTimer();
       if (signal && typeof signal.removeEventListener === "function") {
         try { signal.removeEventListener("abort", onAbort); } catch {}
       }
@@ -1123,6 +1213,11 @@ class YomitanHost {
 
     if (redirectBlockedError) throw redirectBlockedError;
     if (sizeExceededError) throw sizeExceededError;
+    if (inactivityTimedOut) {
+      const timeoutErr = new Error(`Request timed out after ${inactivityTimeout} ms of inactivity`);
+      timeoutErr.name = "TimeoutError";
+      throw timeoutErr;
+    }
 
     const status = Number(xhr?.status || 0);
     if (status === 0) {
