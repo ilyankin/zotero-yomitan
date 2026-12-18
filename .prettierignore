@@ -1,0 +1,6 @@
+.build/
+dist/
+references/
+node_modules/
+package-lock.json
+addon/preferences.xhtml
