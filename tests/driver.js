@@ -7,9 +7,13 @@ function onMainWindowUnload() {}
 
 function startup() {
   if (Zotero.Profile.dir !== EXPECTED_PROFILE || Zotero.DataDirectory.dir !== EXPECTED_DATA) return;
-  Zotero.uiReadyPromise
-    .then(exercise)
-    .catch((error) => finish({error: String(error) + "\n" + (error?.stack || "")}));
+  Zotero.uiReadyPromise.then(exercise).catch((error) => finish({error: String(error) + "\n" + (error?.stack || "")}));
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 }
 
 async function waitFor(fn, timeoutMs = 20000, intervalMs = 80, label = "condition") {
@@ -17,7 +21,7 @@ async function waitFor(fn, timeoutMs = 20000, intervalMs = 80, label = "conditio
   while (Date.now() < deadline) {
     const val = await fn();
     if (val) return val;
-    await new Promise((r) => setTimeout(r, intervalMs));
+    await sleep(intervalMs);
   }
   throw new Error("Timeout waiting for: " + label);
 }
@@ -28,7 +32,9 @@ async function screenshotWindow(doc, view, outName) {
   canvas.height = Math.max(1, view.innerHeight || 600);
   const ctx = canvas.getContext("2d");
   ctx.drawWindow(view, 0, 0, canvas.width, canvas.height, "white");
-  const png = await new Promise((resolve) => canvas.toBlob(resolve));
+  const png = await new Promise((resolve) => {
+    canvas.toBlob(resolve);
+  });
   await IOUtils.write(PathUtils.join(EXPECTED_PROFILE, outName), new Uint8Array(await png.arrayBuffer()));
 }
 
@@ -67,17 +73,22 @@ async function testEpub(mainWin, doc) {
   // Locate the EPUB chapter iframe (including inside shadow roots) where our Japanese text is rendered.
   let epubTarget;
   try {
-    epubTarget = await waitFor(() => {
-      const wins = Zotero.Yomitan._collectAllSubWindows(reader._iframeWindow);
-      for (const cw of wins) {
-        try {
-          const p1 = cw?.document?.getElementById("p1");
-          const handle = Zotero.Yomitan.getReaderHandle(cw);
-          if (p1 && handle) return {win: cw, handle};
-        } catch {}
-      }
-      return null;
-    }, 15000, 100, "EPUB chapter iframe with Yomitan scanner");
+    epubTarget = await waitFor(
+      () => {
+        const wins = Zotero.Yomitan._collectAllSubWindows(reader._iframeWindow);
+        for (const cw of wins) {
+          try {
+            const p1 = cw?.document?.getElementById("p1");
+            const handle = Zotero.Yomitan.getReaderHandle(cw);
+            if (p1 && handle) return {win: cw, handle};
+          } catch {}
+        }
+        return null;
+      },
+      15000,
+      100,
+      "EPUB chapter iframe with Yomitan scanner",
+    );
   } catch (err) {
     const wins = Zotero.Yomitan._collectAllSubWindows(reader._iframeWindow);
     const info = wins.map((w) => ({
@@ -86,7 +97,7 @@ async function testEpub(mainWin, doc) {
       hasHandle: Boolean(Zotero.Yomitan.getReaderHandle(w)),
       text: (w.document?.body?.textContent || "").trim().slice(0, 80),
     }));
-    throw new Error(err.message + " | subWindows=" + JSON.stringify(info));
+    throw new Error(err.message + " | subWindows=" + JSON.stringify(info), {cause: err});
   }
 
   const {win: epubWin, handle: epubHandle} = epubTarget;
@@ -101,21 +112,32 @@ async function testEpub(mainWin, doc) {
 
   let epubHoverTerm;
   try {
-    epubHoverTerm = await waitFor(() => {
-      const pdoc = getPopupFrame(doc)?.contentDocument;
-      const hw = getFirstHeadwordText(pdoc);
-      return hw === "打ち込む" ? hw : null;
-    }, 10000, 80, "EPUB Shift+Hover popup for 打ち込む");
+    epubHoverTerm = await waitFor(
+      () => {
+        const pdoc = getPopupFrame(doc)?.contentDocument;
+        const hw = getFirstHeadwordText(pdoc);
+        return hw === "打ち込む" ? hw : null;
+      },
+      10000,
+      80,
+      "EPUB Shift+Hover popup for 打ち込む",
+    );
   } catch (err) {
     const pframe = getPopupFrame(doc);
     const pdoc = pframe?.contentDocument;
     throw new Error(
       err.message +
-      " | rect=" + JSON.stringify({l: r1.left, t: r1.top, w: r1.width, h: r1.height}) +
-      " | debug=" + JSON.stringify(epubHandle.debugState) +
-      " | popupLoaded=" + pdoc?.documentElement?.dataset?.loaded +
-      " | popupError=" + pdoc?.documentElement?.dataset?.error +
-      " | popupText=" + (pdoc?.body?.textContent || "").trim().slice(0, 120),
+        " | rect=" +
+        JSON.stringify({l: r1.left, t: r1.top, w: r1.width, h: r1.height}) +
+        " | debug=" +
+        JSON.stringify(epubHandle.debugState) +
+        " | popupLoaded=" +
+        pdoc?.documentElement?.dataset?.loaded +
+        " | popupError=" +
+        pdoc?.documentElement?.dataset?.error +
+        " | popupText=" +
+        (pdoc?.body?.textContent || "").trim().slice(0, 120),
+      {cause: err},
     );
   }
 
@@ -135,26 +157,31 @@ async function testEpub(mainWin, doc) {
   sel.addRange(range2);
   epubHandle.lookupCurrentSelection();
 
-  const epubSelectionTerm = await waitFor(() => {
-    const pdoc = getPopupFrame(doc)?.contentDocument;
-    const hw = getFirstHeadwordText(pdoc);
-    return hw === "内容" ? hw : null;
-  }, 10000, 80, "EPUB selection popup for 内容");
+  const epubSelectionTerm = await waitFor(
+    () => {
+      const pdoc = getPopupFrame(doc)?.contentDocument;
+      const hw = getFirstHeadwordText(pdoc);
+      return hw === "内容" ? hw : null;
+    },
+    10000,
+    80,
+    "EPUB selection popup for 内容",
+  );
 
   // Wait briefly for Structured Content + media to paint and take screenshot.
-  await new Promise((r) => setTimeout(r, 350));
+  await sleep(350);
   const popupDoc = getPopupFrame(doc).contentDocument;
   const popupWin = popupDoc.defaultView;
   const popupVisibleWhileOpen = Boolean(popupWin.__yomitanPopup?.display?.frameVisible);
   const popupHasParentId = Boolean(popupWin.__yomitanPopup?.display?.parentPopupId);
-  const resizedViaCrossFrame = await popupWin.__yomitanPopup.display.invokeParentFrame(
-    "popupFactorySetFrameSize",
-    {id: "zotero-popup", width: 460, height: 360},
-  );
-  const sizeAfterResize = await popupWin.__yomitanPopup.display.invokeParentFrame(
-    "popupFactoryGetFrameSize",
-    {id: "zotero-popup"},
-  );
+  const resizedViaCrossFrame = await popupWin.__yomitanPopup.display.invokeParentFrame("popupFactorySetFrameSize", {
+    id: "zotero-popup",
+    width: 460,
+    height: 360,
+  });
+  const sizeAfterResize = await popupWin.__yomitanPopup.display.invokeParentFrame("popupFactoryGetFrameSize", {
+    id: "zotero-popup",
+  });
   const structuredContentRendered = Boolean(
     popupDoc.querySelector("#dictionary-entries .structured-content") &&
     popupDoc.querySelector("#dictionary-entries .structured-content ruby") &&
@@ -169,24 +196,34 @@ async function testEpub(mainWin, doc) {
 
   // End-to-end DisplayAnki "Add Note" flow directly from the popup UI (renders templates, captures screenshot, downloads audio, reads clipboard, calls storeMediaFile + addNote).
   Zotero.Yomitan._clipboardTextOverride = "Clipboard context note";
-  let popupAnkiSaveCompleted = false;
-  let highlightVisibilityRestoredAfterScreenshot = false;
+  let popupAnkiSaveCompleted;
+  let highlightVisibilityRestoredAfterScreenshot;
   let popupAnkiErrorText = "";
   try {
-    const saveNoteBtn = await waitFor(() => {
-      const btn = popupDoc.querySelector('.entry .action-button[data-action="save-note"]');
-      return btn && !btn.disabled ? btn : null;
-    }, 10000, 80, "enabled Anki save-note button in popup");
+    const saveNoteBtn = await waitFor(
+      () => {
+        const btn = popupDoc.querySelector('.entry .action-button[data-action="save-note"]');
+        return btn && !btn.disabled ? btn : null;
+      },
+      10000,
+      80,
+      "enabled Anki save-note button in popup",
+    );
 
     const hlLayer = epubWin.document.getElementById("yomitan-zotero-highlight-layer");
     if (hlLayer) hlLayer.style.visibility = "visible";
 
     saveNoteBtn.click();
-    popupAnkiSaveCompleted = await waitFor(() => {
-      const viewBtn = popupDoc.querySelector('.entry .action-button[data-action="view-note"]');
-      return Boolean((viewBtn && !viewBtn.hidden) || saveNoteBtn.disabled);
-    }, 15000, 100, "DisplayAnki save-note completion");
-    await new Promise((r) => setTimeout(r, 150));
+    popupAnkiSaveCompleted = await waitFor(
+      () => {
+        const viewBtn = popupDoc.querySelector('.entry .action-button[data-action="view-note"]');
+        return Boolean((viewBtn && !viewBtn.hidden) || saveNoteBtn.disabled);
+      },
+      15000,
+      100,
+      "DisplayAnki save-note completion",
+    );
+    await sleep(150);
     const errNode = popupDoc.querySelector(".footer-notification .anki-note-error-list");
     if (errNode) popupAnkiErrorText = errNode.textContent.trim();
 
@@ -212,7 +249,7 @@ async function testEpub(mainWin, doc) {
 
   await screenshotWindow(doc, popupWin, "popup-structured.png");
   Zotero.Yomitan.hidePopupForWindow(mainWin);
-  await new Promise((r) => setTimeout(r, 100));
+  await sleep(100);
   const popupHiddenAfterClose = popupWin.__yomitanPopup?.display?.frameVisible === false;
 
   return {
@@ -241,21 +278,26 @@ async function testPdf(mainWin, doc) {
   const reader = await openAttachmentReader(mainWin, FIXTURE_PDF);
 
   // Wait for PDF.js textLayer span containing "English language" and attached Yomitan scanner.
-  const target = await waitFor(() => {
-    const wins = Zotero.Yomitan._collectAllSubWindows(reader._iframeWindow);
-    for (const w of wins) {
-      const handle = Zotero.Yomitan.getReaderHandle(w);
-      if (!handle) continue;
-      const spans = w.document.querySelectorAll(".textLayer span");
-      for (const span of spans) {
-        if (span.textContent && span.textContent.includes("English")) {
-          const rect = span.getBoundingClientRect();
-          if (rect.width > 0 && rect.height > 0) return {win: w, span, handle};
+  const target = await waitFor(
+    () => {
+      const wins = Zotero.Yomitan._collectAllSubWindows(reader._iframeWindow);
+      for (const w of wins) {
+        const handle = Zotero.Yomitan.getReaderHandle(w);
+        if (!handle) continue;
+        const spans = w.document.querySelectorAll(".textLayer span");
+        for (const span of spans) {
+          if (span.textContent && span.textContent.includes("English")) {
+            const rect = span.getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) return {win: w, span, handle};
+          }
         }
       }
-    }
-    return null;
-  }, 20000, 120, "PDF textLayer with Yomitan scanner");
+      return null;
+    },
+    20000,
+    120,
+    "PDF textLayer with Yomitan scanner",
+  );
 
   // 1. Shift + Hover over "English"
   const textNode = target.span.firstChild;
@@ -266,11 +308,16 @@ async function testPdf(mainWin, doc) {
   const rectEng = rEng.getBoundingClientRect();
   target.handle.scanAt(rectEng.left + rectEng.width / 2, rectEng.top + rectEng.height / 2);
 
-  const pdfHoverTerm = await waitFor(() => {
-    const pdoc = getPopupFrame(doc)?.contentDocument;
-    const hw = getFirstHeadwordText(pdoc);
-    return hw === "English" ? hw : null;
-  }, 10000, 80, "PDF Shift+Hover popup for English");
+  const pdfHoverTerm = await waitFor(
+    () => {
+      const pdoc = getPopupFrame(doc)?.contentDocument;
+      const hw = getFirstHeadwordText(pdoc);
+      return hw === "English" ? hw : null;
+    },
+    10000,
+    80,
+    "PDF Shift+Hover popup for English",
+  );
 
   const pdfHighlightCount = target.win.document.querySelectorAll(".yomitan-zotero-highlight-box").length;
 
@@ -284,18 +331,25 @@ async function testPdf(mainWin, doc) {
   sel.addRange(rLang);
   target.handle.lookupCurrentSelection();
 
-  const pdfSelectionTerm = await waitFor(() => {
-    const pdoc = getPopupFrame(doc)?.contentDocument;
-    const hw = getFirstHeadwordText(pdoc);
-    return hw === "language" ? hw : null;
-  }, 10000, 80, "PDF selection popup for language");
+  const pdfSelectionTerm = await waitFor(
+    () => {
+      const pdoc = getPopupFrame(doc)?.contentDocument;
+      const hw = getFirstHeadwordText(pdoc);
+      return hw === "language" ? hw : null;
+    },
+    10000,
+    80,
+    "PDF selection popup for language",
+  );
 
   const pdfPopupWin = getPopupFrame(doc)?.contentWindow;
   const pdfPopupState = pdfPopupWin?.__yomitanPopup?.display?._history?.state || {};
   const pdfDeepLink = String(pdfPopupState.url || "");
   const pdfDocTitle = String(pdfPopupState.documentTitle || "");
   const toolbarIconImg = reader._iframeWindow?.document?.querySelector(".yomitan-toolbar-button img");
-  const toolbarHasSvgIcon = Boolean(toolbarIconImg && /yomitan-icon\.svg$/.test(toolbarIconImg.getAttribute("src") || ""));
+  const toolbarHasSvgIcon = Boolean(
+    toolbarIconImg && /yomitan-icon\.svg$/.test(toolbarIconImg.getAttribute("src") || ""),
+  );
 
   Zotero.Yomitan.hidePopupForWindow(mainWin);
   return {pdfHoverTerm, pdfHighlightCount, pdfSelectionTerm, pdfDeepLink, pdfDocTitle, toolbarHasSvgIcon};
@@ -323,12 +377,20 @@ async function exercise() {
     const backend = Zotero.Yomitan._backend;
     const dicts = await backend._dictionaryDatabase.getDictionaryInfo();
     await Zotero.Yomitan.lookupTextInPopup(mainWin, "打ち込んでいた。", {
-      left: 100, top: 100, right: 160, bottom: 130,
+      left: 100,
+      top: 100,
+      right: 160,
+      bottom: 130,
     });
-    const persistedLookupTerm = await waitFor(() => {
-      const pdoc = getPopupFrame(doc)?.contentDocument;
-      return getFirstHeadwordText(pdoc);
-    }, 10000, 80, "persisted lookup after restart");
+    const persistedLookupTerm = await waitFor(
+      () => {
+        const pdoc = getPopupFrame(doc)?.contentDocument;
+        return getFirstHeadwordText(pdoc);
+      },
+      10000,
+      80,
+      "persisted lookup after restart",
+    );
     await finish({
       version: Zotero.version,
       pid: Services.appinfo.processID,
@@ -344,24 +406,28 @@ async function exercise() {
   const toolsMenuLabel = toolsSettingsItem.getAttribute("label") || toolsSettingsItem.label || "";
   const registeredPanes = Object.values(
     Zotero.PreferencePanes?.pluginPanes ||
-    Zotero.PreferencePanes?._registeredPanes ||
-    Zotero.PreferencePanes?._panes ||
-    {},
+      Zotero.PreferencePanes?._registeredPanes ||
+      Zotero.PreferencePanes?._panes ||
+      {},
   );
   const prefPaneRegistered = Boolean(
-    Zotero.Yomitan.prefPaneID ||
-    registeredPanes.some((p) => p?.pluginID === "yomitan@zotero.local"),
+    Zotero.Yomitan.prefPaneID || registeredPanes.some((p) => p?.pluginID === "yomitan@zotero.local"),
   );
   toolsSettingsItem.doCommand();
 
-  const settingsWin = await waitFor(() => {
-    const frame = doc.getElementById("yomitan-settings-iframe");
-    const fw = frame?.contentWindow;
-    if (fw?.document?.documentElement?.dataset?.error) {
-      throw new Error("Settings error: " + fw.document.documentElement.dataset.error);
-    }
-    return fw?.document?.documentElement?.dataset?.loaded === "true" ? fw : null;
-  }, 20000, 100, "Yomitan settings tab load");
+  const settingsWin = await waitFor(
+    () => {
+      const frame = doc.getElementById("yomitan-settings-iframe");
+      const fw = frame?.contentWindow;
+      if (fw?.document?.documentElement?.dataset?.error) {
+        throw new Error("Settings error: " + fw.document.documentElement.dataset.error);
+      }
+      return fw?.document?.documentElement?.dataset?.loaded === "true" ? fw : null;
+    },
+    20000,
+    100,
+    "Yomitan settings tab load",
+  );
 
   // Import real Yomitan dictionary ZIP through original DictionaryImportController file input!
   const zipBytes = await IOUtils.read(FIXTURE_DICT_ZIP);
@@ -373,17 +439,22 @@ async function exercise() {
   fileInput.dispatchEvent(new settingsWin.Event("change", {bubbles: true}));
 
   // Wait until DictionaryController renders the imported dictionary in the settings UI.
-  const importedTitle = await waitFor(async () => {
-    const errEl = settingsWin.document.getElementById("dictionary-error");
-    if (errEl && !errEl.hidden && errEl.textContent.trim()) {
-      throw new Error("Dictionary import UI error: " + errEl.textContent.trim());
-    }
-    const items = settingsWin.document.querySelectorAll("#dictionary-list .dictionary-title");
-    for (const el of items) {
-      if (el.textContent.trim() === "Test Dictionary") return el.textContent.trim();
-    }
-    return null;
-  }, 25000, 150, "Test Dictionary import in Settings UI");
+  const importedTitle = await waitFor(
+    async () => {
+      const errEl = settingsWin.document.getElementById("dictionary-error");
+      if (errEl && !errEl.hidden && errEl.textContent.trim()) {
+        throw new Error("Dictionary import UI error: " + errEl.textContent.trim());
+      }
+      const items = settingsWin.document.querySelectorAll("#dictionary-list .dictionary-title");
+      for (const el of items) {
+        if (el.textContent.trim() === "Test Dictionary") return el.textContent.trim();
+      }
+      return null;
+    },
+    25000,
+    150,
+    "Test Dictionary import in Settings UI",
+  );
 
   const dictionaryCountInUi = settingsWin.document.querySelectorAll("#dictionary-list .dictionary-title").length;
   await screenshotWindow(doc, settingsWin, "settings.png");
@@ -391,15 +462,24 @@ async function exercise() {
   // Verify "Get recommended dictionaries..." loads and renders items for the selected language (ja & en).
   const recBtn = settingsWin.document.querySelector('[data-modal-action="show,recommended-dictionaries"]');
   recBtn.click();
-  const recommendedJaCount = await waitFor(() => {
-    const count = settingsWin.document.querySelectorAll("#recommended-dictionaries-modal .recommended-dictionary-list .action-button[data-action=import-recommended-dictionary]").length;
-    return count > 0 ? count : null;
-  }, 10000, 80, "recommended dictionaries for ja");
+  const recommendedJaCount = await waitFor(
+    () => {
+      const count = settingsWin.document.querySelectorAll(
+        "#recommended-dictionaries-modal .recommended-dictionary-list .action-button[data-action=import-recommended-dictionary]",
+      ).length;
+      return count > 0 ? count : null;
+    },
+    10000,
+    80,
+    "recommended dictionaries for ja",
+  );
 
   // Verify external link clicks in Settings route through host.openExternalUrl instead of failing.
   let capturedExternalUrl = null;
   const origOpenExternal = Zotero.Yomitan.openExternalUrl.bind(Zotero.Yomitan);
-  Zotero.Yomitan.openExternalUrl = (url) => { capturedExternalUrl = url; };
+  Zotero.Yomitan.openExternalUrl = (url) => {
+    capturedExternalUrl = url;
+  };
   try {
     const wiktionaryLink = settingsWin.document.querySelector('#recommended-dictionaries-modal a[href^="https://"]');
     wiktionaryLink?.click();
@@ -412,19 +492,28 @@ async function exercise() {
   const langSelect = settingsWin.document.getElementById("language-select");
   langSelect.value = "en";
   langSelect.dispatchEvent(new settingsWin.Event("change", {bubbles: true}));
-  await new Promise((r) => setTimeout(r, 250));
+  await sleep(250);
   // Dismiss recommended settings modal if shown for English.
   settingsWin.document.querySelector('#recommended-settings-modal [data-modal-action="hide"]')?.click();
   recBtn.click();
-  const recommendedEnCount = await waitFor(() => {
-    const labels = [...settingsWin.document.querySelectorAll("#recommended-dictionaries-modal .recommended-dictionary-list .settings-item-label")].map((el) => el.textContent.trim());
-    return labels.some((t) => /en|wty-en|wordnet|english/i.test(t)) ? labels.length : null;
-  }, 10000, 80, "recommended dictionaries for en");
+  const recommendedEnCount = await waitFor(
+    () => {
+      const labels = [
+        ...settingsWin.document.querySelectorAll(
+          "#recommended-dictionaries-modal .recommended-dictionary-list .settings-item-label",
+        ),
+      ].map((el) => el.textContent.trim());
+      return labels.some((t) => /en|wty-en|wordnet|english/i.test(t)) ? labels.length : null;
+    },
+    10000,
+    80,
+    "recommended dictionaries for en",
+  );
   settingsWin.document.querySelector('#recommended-dictionaries-modal [data-modal-action="hide"]')?.click();
 
   langSelect.value = "ja";
   langSelect.dispatchEvent(new settingsWin.Event("change", {bubbles: true}));
-  await new Promise((r) => setTimeout(r, 250));
+  await sleep(250);
 
   // Verify full Anki template rendering pipeline (AnkiTemplatesController -> TemplateRendererProxy -> template-renderer.html).
   const ankiTemplates = settingsWin.__yomitanSettings.ankiTemplatesController;
@@ -435,7 +524,7 @@ async function exercise() {
   // Verify browser-only sections & controls stay hidden even in Advanced mode.
   const advCheckbox = settingsWin.document.getElementById("advanced-checkbox");
   advCheckbox.click();
-  await new Promise((r) => setTimeout(r, 150));
+  await sleep(150);
   const sdoc = settingsWin.document;
   const hiddenControls = [
     ['.outline-item[href="#window"]', sdoc.querySelector('.outline-item[href="#window"]')],
@@ -481,7 +570,9 @@ async function exercise() {
     ],
     [
       "general.popupScaleRelativeToPageZoom",
-      sdoc.querySelector('[data-setting="general.popupScaleRelativeToPageZoom"]')?.closest(".settings-item-children-group"),
+      sdoc
+        .querySelector('[data-setting="general.popupScaleRelativeToPageZoom"]')
+        ?.closest(".settings-item-children-group"),
     ],
   ];
   const leakedBrowserControls = [];
@@ -491,15 +582,20 @@ async function exercise() {
     }
   }
   advCheckbox.click();
-  await new Promise((r) => setTimeout(r, 100));
+  await sleep(100);
 
   // Verify Legal & Licenses sidebar link opens legal.html cleanly.
   settingsWin.document.querySelector('.outline-item[href="legal.html"]')?.click();
-  const legalLoaded = await waitFor(() => {
-    const frame = doc.getElementById("yomitan-legal-iframe");
-    const ldoc = frame?.contentDocument;
-    return ldoc && ldoc.readyState === "complete" && /GNU General Public License/i.test(ldoc.body?.textContent || "");
-  }, 10000, 80, "legal.html tab load");
+  const legalLoaded = await waitFor(
+    () => {
+      const frame = doc.getElementById("yomitan-legal-iframe");
+      const ldoc = frame?.contentDocument;
+      return ldoc && ldoc.readyState === "complete" && /GNU General Public License/i.test(ldoc.body?.textContent || "");
+    },
+    10000,
+    80,
+    "legal.html tab load",
+  );
 
   // Configure AnkiConnect + custom audio source in profile options for live DisplayAnki popup test.
   const settingsController = settingsWin.__yomitanSettings.settingsController;
@@ -524,7 +620,7 @@ async function exercise() {
   profileOpts.audio.enableDefaultAudioSources = false;
   profileOpts.audio.sources = [{type: "custom", url: `${MOCK_HTTP_BASE}/anon-audio`, voice: ""}];
   await settingsController.setAllSettings(fullOptions);
-  await new Promise((r) => setTimeout(r, 200));
+  await sleep(200);
 
   // Test EPUB Shift+Hover, Highlight, Selected text, Structured Content, and live DisplayAnki Add Note.
   const epubRes = await testEpub(mainWin, doc);
@@ -538,10 +634,15 @@ async function exercise() {
 
   // Verify Anki screenshot capture adapter works on the active Zotero reader.
   const screenshotDataUrl = await Zotero.Yomitan.captureScreenshot("png", 90);
-  const screenshotCaptured = typeof screenshotDataUrl === "string" && screenshotDataUrl.startsWith("data:image/png;base64,") && screenshotDataUrl.length > 200;
+  const screenshotCaptured =
+    typeof screenshotDataUrl === "string" &&
+    screenshotDataUrl.startsWith("data:image/png;base64,") &&
+    screenshotDataUrl.length > 200;
   const contextMenuEnabledDefault = Zotero.Yomitan.isContextMenuEnabled("pdf");
   const shimManifestVersion = settingsWin.chrome.runtime.getManifest().version;
-  const shimPlatformInfo = await new Promise((resolve) => settingsWin.chrome.runtime.getPlatformInfo(resolve));
+  const shimPlatformInfo = await new Promise((resolve) => {
+    settingsWin.chrome.runtime.getPlatformInfo(resolve);
+  });
   const shimUiLocale = settingsWin.chrome.i18n.getUILanguage();
   const normalizedLatin = Zotero.Yomitan.normalizeLookupText("lan-\nguage\u00AD\u200B");
   const normalizedCjk = Zotero.Yomitan.normalizeLookupText("内\n容");
@@ -554,9 +655,9 @@ async function exercise() {
   const prevAnkiEnabled = anki.enabled;
   const prevAnkiServer = anki.server;
   const prevAnkiKey = anki.apiKey;
-  let ankiVersion = 0;
-  let ankiDecks = [];
-  let ankiNoteId = null;
+  let ankiVersion;
+  let ankiDecks;
+  let ankiNoteId;
   let ankiRedirectStatus = 0;
   try {
     anki.enabled = true;
@@ -681,7 +782,7 @@ async function exercise() {
   const redirectOkResp = await backend._requestBuilder.fetchAnonymous(`${MOCK_HTTP_BASE}/redirect-ok`, {method: "GET"});
   const redirectOkText = await redirectOkResp.text();
 
-  let blockedDataRedirect = false;
+  let blockedDataRedirect;
   try {
     const dataRedirectRes = await Zotero.Yomitan.httpRequest("GET", `${MOCK_HTTP_BASE}/redirect-to-data`, {
       followRedirects: true,
@@ -697,10 +798,8 @@ async function exercise() {
   const blockedHttpsDowngradeRedirect = /downgrade/i.test(
     String(Zotero.Yomitan.validateHttpRedirect("https://audio.example.com/a", "http://audio.example.com/b") || ""),
   );
-  const allowedHttpsRedirect = Zotero.Yomitan.validateHttpRedirect(
-    "https://audio.example.com/a",
-    "https://cdn.example.com/b",
-  ) === null;
+  const allowedHttpsRedirect =
+    Zotero.Yomitan.validateHttpRedirect("https://audio.example.com/a", "https://cdn.example.com/b") === null;
 
   let blockedOversizedResponse = false;
   try {
@@ -727,25 +826,30 @@ async function exercise() {
   // Verify native Services.clipboard readers (read-only smoke check + in-memory nsITransferable decoding).
   const liveClipTextType = typeof Zotero.Yomitan.readClipboardText();
   const liveClipImg = Zotero.Yomitan.readClipboardImage();
-  const liveClipImgValid = liveClipImg === null || (typeof liveClipImg === "string" && liveClipImg.startsWith("data:image/"));
+  const liveClipImgValid =
+    liveClipImg === null || (typeof liveClipImg === "string" && liveClipImg.startsWith("data:image/"));
 
-  const textTrans = Components.classes["@mozilla.org/widget/transferable;1"]
-    .createInstance(Components.interfaces.nsITransferable);
+  const textTrans = Components.classes["@mozilla.org/widget/transferable;1"].createInstance(
+    Components.interfaces.nsITransferable,
+  );
   textTrans.init(null);
   textTrans.addDataFlavor("text/unicode");
-  const strWrapper = Components.classes["@mozilla.org/supports-string;1"]
-    .createInstance(Components.interfaces.nsISupportsString);
+  const strWrapper = Components.classes["@mozilla.org/supports-string;1"].createInstance(
+    Components.interfaces.nsISupportsString,
+  );
   strWrapper.data = "Зотэро-клипборд";
   textTrans.setTransferData("text/unicode", strWrapper);
   const decodedClipboardText = Zotero.Yomitan._extractClipboardTextFromTransferable(textTrans);
 
   const pngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
   const pngRaw = atob(pngBase64);
-  const imgStream = Components.classes["@mozilla.org/io/string-input-stream;1"]
-    .createInstance(Components.interfaces.nsIStringInputStream);
+  const imgStream = Components.classes["@mozilla.org/io/string-input-stream;1"].createInstance(
+    Components.interfaces.nsIStringInputStream,
+  );
   imgStream.setByteStringData(pngRaw);
-  const imgTrans = Components.classes["@mozilla.org/widget/transferable;1"]
-    .createInstance(Components.interfaces.nsITransferable);
+  const imgTrans = Components.classes["@mozilla.org/widget/transferable;1"].createInstance(
+    Components.interfaces.nsITransferable,
+  );
   imgTrans.init(null);
   imgTrans.addDataFlavor("image/png");
   imgTrans.setTransferData("image/png", imgStream);

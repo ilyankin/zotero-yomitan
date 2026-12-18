@@ -27,7 +27,7 @@
 }
 
 /* Keep the left navigation sidebar at full width so labels never clip on narrow Zotero windows. */
-@media (min-width: 701px) {
+@media (width >= 701px) {
   .content-left {
     flex: 0 0 var(--sidebar-size);
     min-width: var(--sidebar-size);

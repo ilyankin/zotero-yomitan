@@ -37,7 +37,7 @@ function getScreenAnchorRect(win, mainWindow, rects) {
   let offsetY = 0;
   let cur = win;
   while (cur && cur !== mainWindow) {
-    let frameEl = null;
+    let frameEl;
     try {
       frameEl = cur.frameElement;
     } catch {
@@ -233,54 +233,56 @@ async function attachReaderWindow(bridge) {
     textScanner.setEnabled(Boolean(currentOptions.general.enable));
   }
 
-  textScanner.on("searchSuccess", ({type, dictionaryEntries, sentence, textSource, optionsContext: ctx, detail, pageTheme}) => {
-    cancelAutoHideTimer();
-    debugState.events.push({event: "searchSuccess", type, count: dictionaryEntries.length, query: textSource.text()});
-    const rects = textSource.getRects().map((r) => ({
-      left: r.left,
-      top: r.top,
-      right: r.right,
-      bottom: r.bottom,
-      width: r.width,
-      height: r.height,
-    }));
+  textScanner.on(
+    "searchSuccess",
+    ({type, dictionaryEntries, sentence, textSource, optionsContext: ctx, detail, pageTheme}) => {
+      cancelAutoHideTimer();
+      debugState.events.push({event: "searchSuccess", type, count: dictionaryEntries.length, query: textSource.text()});
+      const rects = textSource.getRects().map((r) => ({
+        left: r.left,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+        width: r.width,
+        height: r.height,
+      }));
 
-    if (!currentOptions || currentOptions.scanning.selectText !== false) {
-      highlight.show(rects);
-    }
+      if (!currentOptions || currentOptions.scanning.selectText !== false) {
+        highlight.show(rects);
+      }
 
-    const query = textSource.text();
-    const anchorRect = getScreenAnchorRect(window, mainWindow, rects);
-    let writingMode = "horizontal-tb";
-    try {
-      writingMode = textSource.getWritingMode?.() || "horizontal-tb";
-    } catch {}
-    const fallbackCtx = getReaderContext().optionsContext;
-    const effectiveCtx = ctx || fallbackCtx;
-    const effectivePageTheme = pageTheme === "dark" || pageTheme === "light"
-      ? pageTheme
-      : (host.getEffectiveTheme?.(mainWindow) || "light");
-    const details = {
-      focus: false,
-      historyMode: "clear",
-      params: {type, query, wildcards: "off"},
-      state: {
-        focusEntry: 0,
-        optionsContext: effectiveCtx,
-        url: effectiveCtx.url,
-        pageTheme: effectivePageTheme,
-        ...(sentence !== null ? {sentence} : {}),
-        ...(detail?.documentTitle ? {documentTitle: detail.documentTitle} : {}),
-      },
-      content: {
-        contentOrigin: {tabId, frameId: 0},
-        dictionaryEntries,
-      },
-    };
-    host.showPopupContent(mainWindow, details, anchorRect, clearHighlight, {writingMode}).catch((err) => {
-      debugState.errors.push("showPopupContent: " + String(err) + " " + (err?.stack || ""));
-    });
-  });
+      const query = textSource.text();
+      const anchorRect = getScreenAnchorRect(window, mainWindow, rects);
+      let writingMode = "horizontal-tb";
+      try {
+        writingMode = textSource.getWritingMode?.() || "horizontal-tb";
+      } catch {}
+      const fallbackCtx = getReaderContext().optionsContext;
+      const effectiveCtx = ctx || fallbackCtx;
+      const effectivePageTheme =
+        pageTheme === "dark" || pageTheme === "light" ? pageTheme : host.getEffectiveTheme?.(mainWindow) || "light";
+      const details = {
+        focus: false,
+        historyMode: "clear",
+        params: {type, query, wildcards: "off"},
+        state: {
+          focusEntry: 0,
+          optionsContext: effectiveCtx,
+          url: effectiveCtx.url,
+          pageTheme: effectivePageTheme,
+          ...(sentence !== null ? {sentence} : {}),
+          ...(detail?.documentTitle ? {documentTitle: detail.documentTitle} : {}),
+        },
+        content: {
+          contentOrigin: {tabId, frameId: 0},
+          dictionaryEntries,
+        },
+      };
+      host.showPopupContent(mainWindow, details, anchorRect, clearHighlight, {writingMode}).catch((err) => {
+        debugState.errors.push("showPopupContent: " + String(err) + " " + (err?.stack || ""));
+      });
+    },
+  );
 
   textScanner.on("searchEmpty", () => {
     debugState.events.push({event: "searchEmpty"});
@@ -366,7 +368,9 @@ async function attachReaderWindow(bridge) {
   function resetTransientState() {
     cancelAutoHideTimer();
     highlight.clear();
-    try { textScanner._scanTimerClear?.(); } catch {}
+    try {
+      textScanner._scanTimerClear?.();
+    } catch {}
   }
 
   function onPointerDown(event) {

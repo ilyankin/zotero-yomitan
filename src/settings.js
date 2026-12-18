@@ -143,10 +143,20 @@ async function init() {
   const ankiController = new AnkiController(settingsController, application, modalController);
   preparePromises.push(ankiController.prepare());
 
-  const ankiDeckGeneratorController = new AnkiDeckGeneratorController(application, settingsController, modalController, ankiController);
+  const ankiDeckGeneratorController = new AnkiDeckGeneratorController(
+    application,
+    settingsController,
+    modalController,
+    ankiController,
+  );
   preparePromises.push(ankiDeckGeneratorController.prepare());
 
-  const ankiTemplatesController = new AnkiTemplatesController(application, settingsController, modalController, ankiController);
+  const ankiTemplatesController = new AnkiTemplatesController(
+    application,
+    settingsController,
+    modalController,
+    ankiController,
+  );
   preparePromises.push(ankiTemplatesController.prepare());
 
   const scanInputsController = new ScanInputsController(settingsController);

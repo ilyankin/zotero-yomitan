@@ -156,7 +156,8 @@ async function init() {
 
   function applyPopupLayout() {
     const general = display.getOptions()?.general || {};
-    const scale = typeof general.popupScalingFactor === "number" && general.popupScalingFactor > 0 ? general.popupScalingFactor : 1;
+    const scale =
+      typeof general.popupScalingFactor === "number" && general.popupScalingFactor > 0 ? general.popupScalingFactor : 1;
     display._setContentScale(scale);
     currentSize = {
       width: Math.max(260, Math.round((general.popupWidth || 440) * scale)),

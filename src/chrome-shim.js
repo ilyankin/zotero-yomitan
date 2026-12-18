@@ -8,14 +8,20 @@ const CHROME_BASE = "chrome://yomitan/content/";
 function createNoopEvent() {
   const listeners = new Set();
   return {
-    addListener(fn) { listeners.add(fn); },
-    removeListener(fn) { listeners.delete(fn); },
-    hasListener(fn) { return listeners.has(fn); },
+    addListener(fn) {
+      listeners.add(fn);
+    },
+    removeListener(fn) {
+      listeners.delete(fn);
+    },
+    hasListener(fn) {
+      return listeners.has(fn);
+    },
   };
 }
 
 function detectPlatformOs() {
-  const ua = (typeof navigator !== "undefined" && navigator.userAgent) ? navigator.userAgent : "";
+  const ua = typeof navigator !== "undefined" && navigator.userAgent ? navigator.userAgent : "";
   if (/Mac/i.test(ua)) return "mac";
   if (/Win/i.test(ua)) return "win";
   if (/Linux/i.test(ua)) return "linux";
@@ -24,14 +30,25 @@ function detectPlatformOs() {
 
 export function resolveHost(win = globalThis) {
   if (win.__yomitanHost) return win.__yomitanHost;
-  try { if (win.parent?.__yomitanHost) return win.parent.__yomitanHost; } catch {}
-  try { if (win.top?.__yomitanHost) return win.top.__yomitanHost; } catch {}
-  try { if (win.top?.Zotero?.Yomitan) return win.top.Zotero.Yomitan; } catch {}
-  try { if (win.parent?.Zotero?.Yomitan) return win.parent.Zotero.Yomitan; } catch {}
-  try { if (win.opener?.Zotero?.Yomitan) return win.opener.Zotero.Yomitan; } catch {}
   try {
-    if (typeof Services !== "undefined") {
-      const mainWin = Services.wm.getMostRecentWindow("navigator:browser");
+    if (win.parent?.__yomitanHost) return win.parent.__yomitanHost;
+  } catch {}
+  try {
+    if (win.top?.__yomitanHost) return win.top.__yomitanHost;
+  } catch {}
+  try {
+    if (win.top?.Zotero?.Yomitan) return win.top.Zotero.Yomitan;
+  } catch {}
+  try {
+    if (win.parent?.Zotero?.Yomitan) return win.parent.Zotero.Yomitan;
+  } catch {}
+  try {
+    if (win.opener?.Zotero?.Yomitan) return win.opener.Zotero.Yomitan;
+  } catch {}
+  try {
+    const services = globalThis.Services;
+    if (services?.wm) {
+      const mainWin = services.wm.getMostRecentWindow("navigator:browser");
       if (mainWin?.Zotero?.Yomitan) return mainWin.Zotero.Yomitan;
     }
   } catch {}
@@ -77,7 +94,10 @@ function createStorageArea(area) {
       return promise;
     },
     set(items, cb) {
-      const promise = Promise.resolve(area.set(items)).then(() => undefined, () => undefined);
+      const promise = Promise.resolve(area.set(items)).then(
+        () => undefined,
+        () => undefined,
+      );
       if (typeof cb === "function") {
         promise.then(() => cb());
       }
@@ -85,14 +105,20 @@ function createStorageArea(area) {
     },
     remove(keys, cb) {
       const list = Array.isArray(keys) ? keys : [keys];
-      const promise = Promise.resolve(area.remove(list)).then(() => undefined, () => undefined);
+      const promise = Promise.resolve(area.remove(list)).then(
+        () => undefined,
+        () => undefined,
+      );
       if (typeof cb === "function") {
         promise.then(() => cb());
       }
       return promise;
     },
     clear(cb) {
-      const promise = Promise.resolve(area.clear()).then(() => undefined, () => undefined);
+      const promise = Promise.resolve(area.clear()).then(
+        () => undefined,
+        () => undefined,
+      );
       if (typeof cb === "function") {
         promise.then(() => cb());
       }
@@ -139,7 +165,9 @@ export function installChromeShim(host, context) {
   const chromeShim = {
     runtime: {
       id: pluginId,
-      get lastError() { return lastError; },
+      get lastError() {
+        return lastError;
+      },
       getURL(path) {
         return CHROME_BASE + String(path ?? "").replace(/^\/+/, "");
       },
@@ -151,9 +179,15 @@ export function installChromeShim(host, context) {
         cb?.({os: info.os || detectPlatformOs(), arch: info.arch || "x86-64"});
       },
       onMessage: {
-        addListener(fn) { localListeners.add(fn); },
-        removeListener(fn) { localListeners.delete(fn); },
-        hasListener(fn) { return localListeners.has(fn); },
+        addListener(fn) {
+          localListeners.add(fn);
+        },
+        removeListener(fn) {
+          localListeners.delete(fn);
+        },
+        hasListener(fn) {
+          return localListeners.has(fn);
+        },
       },
       sendMessage(message, callback) {
         host.sendMessage(role, senderInfo, message).then(
@@ -186,10 +220,18 @@ export function installChromeShim(host, context) {
       session: createStorageArea(host.storageSession),
     },
     permissions: {
-      getAll(cb) { cb?.({permissions: [], origins: ["<all_urls>"]}); },
-      contains(_perms, cb) { cb?.(true); },
-      request(_perms, cb) { cb?.(true); },
-      remove(_perms, cb) { cb?.(false); },
+      getAll(cb) {
+        cb?.({permissions: [], origins: ["<all_urls>"]});
+      },
+      contains(_perms, cb) {
+        cb?.(true);
+      },
+      request(_perms, cb) {
+        cb?.(true);
+      },
+      remove(_perms, cb) {
+        cb?.(false);
+      },
       onAdded: createNoopEvent(),
       onRemoved: createNoopEvent(),
     },
@@ -218,7 +260,11 @@ export function installChromeShim(host, context) {
             },
             (error) => {
               lastError = error instanceof Error ? error : new Error(String(error));
-              try { cb(undefined); } finally { lastError = null; }
+              try {
+                cb(undefined);
+              } finally {
+                lastError = null;
+              }
             },
           );
           return undefined;
@@ -260,8 +306,12 @@ export function installChromeShim(host, context) {
         // Intentionally ignore welcome.html / search popup tabs during background startup.
         cb?.({id: 0, url});
       },
-      update(_id, _props, cb) { cb?.({}); },
-      remove(_id, cb) { cb?.(); },
+      update(_id, _props, cb) {
+        cb?.({});
+      },
+      remove(_id, cb) {
+        cb?.();
+      },
       onZoomChange: createNoopEvent(),
     },
     windows: {
@@ -269,33 +319,63 @@ export function installChromeShim(host, context) {
         const fn = typeof _opts === "function" ? _opts : cb;
         fn?.({id: 1, focused: true});
       },
-      create(_props, cb) { cb?.({id: 1}); },
-      update(_id, _props, cb) { cb?.({id: 1}); },
+      create(_props, cb) {
+        cb?.({id: 1});
+      },
+      update(_id, _props, cb) {
+        cb?.({id: 1});
+      },
     },
     commands: {
-      getAll(cb) { cb?.([]); },
+      getAll(cb) {
+        cb?.([]);
+      },
       onCommand: createNoopEvent(),
     },
     action: {
-      setTitle(_d, cb) { cb?.(); },
-      setBadgeText(_d, cb) { cb?.(); },
-      setBadgeBackgroundColor(_d, cb) { cb?.(); },
+      setTitle(_d, cb) {
+        cb?.();
+      },
+      setBadgeText(_d, cb) {
+        cb?.();
+      },
+      setBadgeBackgroundColor(_d, cb) {
+        cb?.();
+      },
     },
     browserAction: {
-      setTitle(_d, cb) { cb?.(); },
-      setBadgeText(_d, cb) { cb?.(); },
-      setBadgeBackgroundColor(_d, cb) { cb?.(); },
+      setTitle(_d, cb) {
+        cb?.();
+      },
+      setBadgeText(_d, cb) {
+        cb?.();
+      },
+      setBadgeBackgroundColor(_d, cb) {
+        cb?.();
+      },
     },
     contextMenus: {
-      create(_props, cb) { cb?.(); },
-      remove(_id, cb) { cb?.(); },
+      create(_props, cb) {
+        cb?.();
+      },
+      remove(_id, cb) {
+        cb?.();
+      },
       onClicked: createNoopEvent(),
     },
     declarativeNetRequest: {
-      getDynamicRules(cb) { cb?.([]); },
-      getSessionRules(cb) { cb?.([]); },
-      updateDynamicRules(_opts, cb) { cb?.(); },
-      updateSessionRules(_opts, cb) { cb?.(); },
+      getDynamicRules(cb) {
+        cb?.([]);
+      },
+      getSessionRules(cb) {
+        cb?.([]);
+      },
+      updateDynamicRules(_opts, cb) {
+        cb?.();
+      },
+      updateSessionRules(_opts, cb) {
+        cb?.();
+      },
       HeaderOperation: {REMOVE: "remove", SET: "set", APPEND: "append"},
       RuleActionType: {MODIFY_HEADERS: "modifyHeaders"},
       ResourceType: {XMLHTTPREQUEST: "xmlhttprequest"},
@@ -306,8 +386,12 @@ export function installChromeShim(host, context) {
       },
     },
     extension: {
-      isAllowedIncognitoAccess(cb) { cb?.(true); },
-      isAllowedFileSchemeAccess(cb) { cb?.(true); },
+      isAllowedIncognitoAccess(cb) {
+        cb?.(true);
+      },
+      isAllowedFileSchemeAccess(cb) {
+        cb?.(true);
+      },
     },
   };
 
@@ -318,12 +402,12 @@ export function installChromeShim(host, context) {
       const reqInit = init || {};
       const method = reqInit.method || "GET";
       const cacheMode = reqInit.cache || "";
-      const noCache = typeof extra.noCache === "boolean"
-        ? extra.noCache
-        : (cacheMode === "no-store" || cacheMode === "no-cache" || cacheMode === "reload");
-      const followRedirects = typeof extra.followRedirects === "boolean"
-        ? extra.followRedirects
-        : reqInit.redirect !== "manual";
+      const noCache =
+        typeof extra.noCache === "boolean"
+          ? extra.noCache
+          : cacheMode === "no-store" || cacheMode === "no-cache" || cacheMode === "reload";
+      const followRedirects =
+        typeof extra.followRedirects === "boolean" ? extra.followRedirects : reqInit.redirect !== "manual";
 
       const res = await host.httpRequest(method, url, {
         headers: reqInit.headers,
@@ -343,7 +427,9 @@ export function installChromeShim(host, context) {
 
       const headers = new Headers();
       for (const [name, value] of res.headers || []) {
-        try { headers.append(name, value); } catch {}
+        try {
+          headers.append(name, value);
+        } catch {}
       }
       const isNullBody = res.status === 204 || res.status === 205 || res.status === 304;
       const body = isNullBody ? null : new Uint8Array(res.bytes || 0);

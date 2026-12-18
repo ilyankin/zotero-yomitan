@@ -46,12 +46,16 @@ var YomitanPrefs = {
 
   openSettings(hash = "") {
     Zotero.Yomitan?.openSettings?.(hash);
-    try { window.close(); } catch {}
+    try {
+      window.close();
+    } catch {}
   },
 
   openLegal() {
     Zotero.Yomitan?.openLegal?.();
-    try { window.close(); } catch {}
+    try {
+      window.close();
+    } catch {}
   },
 };
 

@@ -91,11 +91,10 @@ try {
     "utf8",
   );
 
-  const settingsHtml = (await readFile(join(vendor, "ext", "settings.html"), "utf8"))
-    .replace(
-      '<a href="/info.html" class="button outline-item"><span class="outline-item-left"><span class="outline-item-icon icon" data-icon="question-mark"></span></span><span class="outline-item-label">About Yomitan</span></a>',
-      '<a href="legal.html" class="button outline-item"><span class="outline-item-left"><span class="outline-item-icon icon" data-icon="question-mark"></span></span><span class="outline-item-label">Legal &amp; Licenses</span></a>',
-    );
+  const settingsHtml = (await readFile(join(vendor, "ext", "settings.html"), "utf8")).replace(
+    '<a href="/info.html" class="button outline-item"><span class="outline-item-left"><span class="outline-item-icon icon" data-icon="question-mark"></span></span><span class="outline-item-label">About Yomitan</span></a>',
+    '<a href="legal.html" class="button outline-item"><span class="outline-item-left"><span class="outline-item-icon icon" data-icon="question-mark"></span></span><span class="outline-item-label">Legal &amp; Licenses</span></a>',
+  );
   await writeFile(
     join(stage, "settings.html"),
     rewriteHtmlPage(settingsHtml, {bundleScript: "settings.js", extraCss: "zotero-settings.css"}),
@@ -314,7 +313,8 @@ try {
                 log.error(error);
             }
         }`;
-        if (!source.includes(urlImportTarget)) throw new Error("Review Yomitan dictionary-import-controller URL download HTTP patch");
+        if (!source.includes(urlImportTarget))
+          throw new Error("Review Yomitan dictionary-import-controller URL download HTTP patch");
         return {
           contents: source
             .replace(recTarget, "const url = chrome.runtime.getURL('/data/recommended-dictionaries.json');")
@@ -404,17 +404,20 @@ try {
         };
       });
 
-      builder.onLoad({filter: /pages[\\/]settings[\\/](backup-controller|anki-deck-generator-controller)\.js$/}, async ({path}) => {
-        const source = await readFile(path, "utf8");
-        const target = "_saveBlob(blob, fileName) {";
-        if (!source.includes(target)) throw new Error("Review Yomitan _saveBlob patch in " + path);
-        return {
-          contents: source.replace(
-            target,
-            "_saveBlob(blob, fileName) {\n        if (typeof window.__yomitanSaveBlob === 'function') { void window.__yomitanSaveBlob(blob, fileName); return; }",
-          ),
-        };
-      });
+      builder.onLoad(
+        {filter: /pages[\\/]settings[\\/](backup-controller|anki-deck-generator-controller)\.js$/},
+        async ({path}) => {
+          const source = await readFile(path, "utf8");
+          const target = "_saveBlob(blob, fileName) {";
+          if (!source.includes(target)) throw new Error("Review Yomitan _saveBlob patch in " + path);
+          return {
+            contents: source.replace(
+              target,
+              "_saveBlob(blob, fileName) {\n        if (typeof window.__yomitanSaveBlob === 'function') { void window.__yomitanSaveBlob(blob, fileName); return; }",
+            ),
+          };
+        },
+      );
 
       builder.onLoad({filter: /display[\\/]display-content-manager\.js$/}, async ({path}) => {
         const source = await readFile(path, "utf8");

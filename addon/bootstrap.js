@@ -24,10 +24,10 @@ const L10N_FALLBACKS = {
 
 let chromeHandle = null;
 let host = null;
-let readerEventHandlers = [];
+const readerEventHandlers = [];
 let notifierID = null;
 let prefPaneID = null;
-let registeredMenuIDs = [];
+const registeredMenuIDs = [];
 let useMenuManager = false;
 
 const FORBIDDEN_REQUEST_HEADERS = new Set([
@@ -50,7 +50,9 @@ const WIKIMEDIA_USER_AGENT_HOST_RE = /(^|\.)(wikimedia|wiktionary|wikipedia|ling
 const DEFAULT_HOMEPAGE_URL = "https://github.com/yomidevs/yomitan";
 
 function isLoopbackHost(hostname) {
-  const h = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "");
+  const h = String(hostname || "")
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "");
   return (
     h === "localhost" ||
     h.endsWith(".localhost") ||
@@ -98,8 +100,9 @@ function uint8ArrayToBase64(bytes) {
 }
 
 function readInputStreamBytes(stream, maxBytes = DEFAULT_MAX_HTTP_RESPONSE_BYTES) {
-  const bis = Components.classes["@mozilla.org/binaryinputstream;1"]
-    .createInstance(Components.interfaces.nsIBinaryInputStream);
+  const bis = Components.classes["@mozilla.org/binaryinputstream;1"].createInstance(
+    Components.interfaces.nsIBinaryInputStream,
+  );
   bis.setInputStream(stream);
   const chunks = [];
   let total = 0;
@@ -116,7 +119,9 @@ function readInputStreamBytes(stream, maxBytes = DEFAULT_MAX_HTTP_RESPONSE_BYTES
       chunks.push(chunk);
     }
   } finally {
-    try { bis.close(); } catch {}
+    try {
+      bis.close();
+    } catch {}
   }
   const out = new Uint8Array(total);
   let offset = 0;
@@ -159,15 +164,14 @@ function extractImageDataUrlFromTransferable(trans) {
   const raw = dataObj.value;
   if (!raw) return null;
 
-  let stream = null;
+  let stream;
   let effectiveMime = mime;
   try {
     stream = raw.QueryInterface(Components.interfaces.nsIInputStream);
   } catch {
     try {
       const img = raw.QueryInterface(Components.interfaces.imgIContainer);
-      const imgTools = Components.classes["@mozilla.org/image/tools;1"]
-        .getService(Components.interfaces.imgITools);
+      const imgTools = Components.classes["@mozilla.org/image/tools;1"].getService(Components.interfaces.imgITools);
       stream = imgTools.encodeImage(img, "image/png");
       effectiveMime = "image/png";
     } catch {
@@ -219,6 +223,7 @@ function getTopChromeWindow(docOrWin) {
 function normalizeLookupText(rawText) {
   let text = String(rawText ?? "");
   // Strip control characters (except CR/LF/TAB), soft hyphens, and zero-width characters.
+  // eslint-disable-next-line no-control-regex
   text = text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u00AD\u200B-\u200D\uFEFF]/g, "");
   // Rejoin Latin words hyphenated across PDF line breaks.
   text = text.replace(/([A-Za-z\u00C0-\u024F])-\s*\r?\n\s*(?=[A-Za-z\u00C0-\u024F])/g, "$1");
@@ -227,7 +232,10 @@ function normalizeLookupText(rawText) {
     /([\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF])\s*\r?\n\s*(?=[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF])/g,
     "$1",
   );
-  text = text.replace(/[\r\n\t]+/g, " ").replace(/ {2,}/g, " ").trim();
+  text = text
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/ {2,}/g, " ")
+    .trim();
   try {
     text = text.normalize("NFKC");
   } catch {}
@@ -301,9 +309,15 @@ class YomitanHost {
     };
     this.storageSession = {
       getAll: () => ({...this._storageSessionCache}),
-      set: (items) => { Object.assign(this._storageSessionCache, items); },
-      remove: (keys) => { for (const k of keys) delete this._storageSessionCache[k]; },
-      clear: () => { this._storageSessionCache = {}; },
+      set: (items) => {
+        Object.assign(this._storageSessionCache, items);
+      },
+      remove: (keys) => {
+        for (const k of keys) delete this._storageSessionCache[k];
+      },
+      clear: () => {
+        this._storageSessionCache = {};
+      },
     };
   }
 
@@ -338,7 +352,9 @@ class YomitanHost {
 
   clearActiveHighlight() {
     if (this._activeHighlightClearer) {
-      try { this._activeHighlightClearer(); } catch {}
+      try {
+        this._activeHighlightClearer();
+      } catch {}
       this._activeHighlightClearer = null;
     }
   }
@@ -376,7 +392,7 @@ class YomitanHost {
   async _loadStorageLocal() {
     if (this._storageLocalCache !== null) return {...this._storageLocalCache};
     try {
-      if (this._storagePath && await IOUtils.exists(this._storagePath)) {
+      if (this._storagePath && (await IOUtils.exists(this._storagePath))) {
         const data = await IOUtils.readJSON(this._storagePath);
         if (data && typeof data === "object" && !Array.isArray(data)) {
           this._storageLocalCache = data;
@@ -393,9 +409,11 @@ class YomitanHost {
   async _flushStorageLocal() {
     if (!this._storagePath || this._storageLocalCache === null) return;
     const snapshot = {...this._storageLocalCache};
-    this._storageWriteChain = this._storageWriteChain.then(async () => {
-      await IOUtils.writeJSON(this._storagePath, snapshot);
-    }).catch((error) => Zotero.logError(error));
+    this._storageWriteChain = this._storageWriteChain
+      .then(async () => {
+        await IOUtils.writeJSON(this._storagePath, snapshot);
+      })
+      .catch((error) => Zotero.logError(error));
     await this._storageWriteChain;
   }
 
@@ -483,9 +501,11 @@ class YomitanHost {
               pendingAsync++;
             } else if (res && typeof res.then === "function") {
               pendingAsync++;
-              res.then((reply) => {
-                if (typeof reply !== "undefined") done(reply);
-              }).catch(() => {});
+              res
+                .then((reply) => {
+                  if (typeof reply !== "undefined") done(reply);
+                })
+                .catch(() => {});
             }
           } catch (error) {
             Zotero.logError(error);
@@ -523,7 +543,12 @@ class YomitanHost {
 
   ensureBackground(win) {
     if (!isWindowAlive(win)) return;
-    if (this._bgFrame && !isDeadObject(this._bgFrame) && this._bgFrame.isConnected && isWindowAlive(this._bgHostWindow)) {
+    if (
+      this._bgFrame &&
+      !isDeadObject(this._bgFrame) &&
+      this._bgFrame.isConnected &&
+      isWindowAlive(this._bgHostWindow)
+    ) {
       return;
     }
     const doc = win.document;
@@ -543,13 +568,17 @@ class YomitanHost {
     if (!win) return;
     const entry = this._popupByWindow.get(win);
     if (entry) {
-      try { entry.frame?.contentWindow?.__yomitanPopup?.clear?.(); } catch {}
+      try {
+        entry.frame?.contentWindow?.__yomitanPopup?.clear?.();
+      } catch {}
       try {
         if (entry.panel?.state && entry.panel.state !== "closed") {
           entry.panel.hidePopup();
         }
       } catch {}
-      try { entry.panel?.remove?.(); } catch {}
+      try {
+        entry.panel?.remove?.();
+      } catch {}
       this._popupByWindow.delete(win);
     }
     this._popupWindows.delete(win);
@@ -566,7 +595,9 @@ class YomitanHost {
           void this._backend._dictionaryDatabase.close();
         }
       } catch {}
-      try { this._bgFrame?.remove?.(); } catch {}
+      try {
+        this._bgFrame?.remove?.();
+      } catch {}
       this._bgHostWindow = null;
       this._bgFrame = null;
       this._backendReady = false;
@@ -619,7 +650,9 @@ class YomitanHost {
     doc.documentElement.append(panel);
 
     panel.addEventListener("popuphidden", () => {
-      try { frame.contentWindow?.__yomitanPopup?.onVisibilityChange?.(false); } catch {}
+      try {
+        frame.contentWindow?.__yomitanPopup?.onVisibilityChange?.(false);
+      } catch {}
       this.clearActiveHighlight();
     });
 
@@ -751,7 +784,9 @@ class YomitanHost {
   async showPopupContent(hostWindow, details, anchorRect, onHideClearHighlight = null, meta = {}) {
     if (!isWindowAlive(hostWindow)) return;
     if (this._activeHighlightClearer && this._activeHighlightClearer !== onHideClearHighlight) {
-      try { this._activeHighlightClearer(); } catch {}
+      try {
+        this._activeHighlightClearer();
+      } catch {}
     }
     this._activeHighlightClearer = onHideClearHighlight;
     this._lastActiveWindow = hostWindow;
@@ -842,7 +877,9 @@ class YomitanHost {
         tabs.select(SETTINGS_TAB_ID);
         const frame = mainWindow.document.getElementById("yomitan-settings-iframe");
         if (frame && hash) {
-          try { frame.contentWindow.location.hash = hash; } catch {}
+          try {
+            frame.contentWindow.location.hash = hash;
+          } catch {}
         }
         return;
       }
@@ -908,7 +945,9 @@ class YomitanHost {
       if (!tabs || typeof tabs.close !== "function") continue;
       for (const tabId of [SETTINGS_TAB_ID, LEGAL_TAB_ID]) {
         if (tabs._tabs?.some?.((t) => t.id === tabId)) {
-          try { tabs.close(tabId); } catch {}
+          try {
+            tabs.close(tabId);
+          } catch {}
         }
       }
     }
@@ -925,7 +964,7 @@ class YomitanHost {
   getAppUserAgent() {
     // Avoid the literal "Zotero/" substring so Zotero.VersionHeader's
     // http-on-modify-request hook does not splice "Firefox/<ver> " mid-token.
-    const zoteroVer = (typeof Zotero !== "undefined" && Zotero.version) ? `Zotero ${Zotero.version}` : "Zotero";
+    const zoteroVer = typeof Zotero !== "undefined" && Zotero.version ? `Zotero ${Zotero.version}` : "Zotero";
     const infoParts = [];
     if (this.homepageUrl && /^https?:\/\//i.test(this.homepageUrl)) {
       infoParts.push(`+${this.homepageUrl}`);
@@ -949,7 +988,9 @@ class YomitanHost {
 
   async httpRequest(method, url, options = {}) {
     const allowedMethods = new Set(["GET", "POST", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS"]);
-    const normalizedMethod = String(method || "GET").trim().toUpperCase();
+    const normalizedMethod = String(method || "GET")
+      .trim()
+      .toUpperCase();
     if (!allowedMethods.has(normalizedMethod)) {
       throw new Error(`Unsupported HTTP method: ${normalizedMethod}`);
     }
@@ -975,11 +1016,12 @@ class YomitanHost {
 
     const rawHeaders = options.headers;
     if (rawHeaders) {
-      const entries = typeof rawHeaders.entries === "function"
-        ? [...rawHeaders.entries()]
-        : Array.isArray(rawHeaders)
-          ? rawHeaders
-          : Object.entries(rawHeaders);
+      const entries =
+        typeof rawHeaders.entries === "function"
+          ? [...rawHeaders.entries()]
+          : Array.isArray(rawHeaders)
+            ? rawHeaders
+            : Object.entries(rawHeaders);
       for (const [k, v] of entries) {
         const key = String(k ?? "").trim();
         const val = String(v ?? "");
@@ -1007,11 +1049,7 @@ class YomitanHost {
       } else if (bodyTag === "[object ArrayBuffer]") {
         normalizedBody = new Uint8Array(options.body).slice();
       } else if (ArrayBuffer.isView(options.body)) {
-        normalizedBody = new Uint8Array(
-          options.body.buffer,
-          options.body.byteOffset,
-          options.body.byteLength,
-        ).slice();
+        normalizedBody = new Uint8Array(options.body.buffer, options.body.byteOffset, options.body.byteLength).slice();
       } else {
         normalizedBody = String(options.body);
       }
@@ -1027,15 +1065,22 @@ class YomitanHost {
     const anon = options.anon !== false;
     const followRedirects = options.followRedirects !== false;
     const wantArrayBuffer = options.responseType === "arraybuffer";
-    const timeout = typeof options.timeout === "number" && Number.isFinite(options.timeout) && options.timeout >= 0
-      ? options.timeout
-      : 30000;
-    const inactivityTimeout = typeof options.inactivityTimeout === "number" && Number.isFinite(options.inactivityTimeout) && options.inactivityTimeout > 0
-      ? options.inactivityTimeout
-      : 0;
-    const maxResponseBytes = typeof options.maxResponseBytes === "number" && Number.isFinite(options.maxResponseBytes) && options.maxResponseBytes > 0
-      ? options.maxResponseBytes
-      : DEFAULT_MAX_HTTP_RESPONSE_BYTES;
+    const timeout =
+      typeof options.timeout === "number" && Number.isFinite(options.timeout) && options.timeout >= 0
+        ? options.timeout
+        : 30000;
+    const inactivityTimeout =
+      typeof options.inactivityTimeout === "number" &&
+      Number.isFinite(options.inactivityTimeout) &&
+      options.inactivityTimeout > 0
+        ? options.inactivityTimeout
+        : 0;
+    const maxResponseBytes =
+      typeof options.maxResponseBytes === "number" &&
+      Number.isFinite(options.maxResponseBytes) &&
+      options.maxResponseBytes > 0
+        ? options.maxResponseBytes
+        : DEFAULT_MAX_HTTP_RESPONSE_BYTES;
     const userAgentMode = typeof options.userAgent === "string" ? options.userAgent : "default";
     const initialUserAgent = this.resolveHttpUserAgent(userAgentMode, parsedUrl.href);
     if (initialUserAgent) {
@@ -1050,13 +1095,17 @@ class YomitanHost {
     let inactivityTimer = null;
     const clearInactivityTimer = () => {
       if (inactivityTimer !== null) {
-        try { inactivityTimer.cancel(); } catch {}
+        try {
+          inactivityTimer.cancel();
+        } catch {}
         inactivityTimer = null;
       }
     };
     const onAbort = () => {
       clearInactivityTimer();
-      try { cancelFn?.(); } catch {}
+      try {
+        cancelFn?.();
+      } catch {}
     };
     if (signal && typeof signal.addEventListener === "function") {
       signal.addEventListener("abort", onAbort, {once: true});
@@ -1088,15 +1137,16 @@ class YomitanHost {
           const resetInactivityTimer = () => {
             if (!inactivityTimeout) return;
             clearInactivityTimer();
-            const timer = Components.classes["@mozilla.org/timer;1"]
-              .createInstance(Components.interfaces.nsITimer);
+            const timer = Components.classes["@mozilla.org/timer;1"].createInstance(Components.interfaces.nsITimer);
             inactivityTimer = timer;
             timer.initWithCallback(
               () => {
                 if (inactivityTimer !== timer) return;
                 inactivityTimer = null;
                 inactivityTimedOut = true;
-                try { xmlhttp.abort(); } catch {}
+                try {
+                  xmlhttp.abort();
+                } catch {}
               },
               inactivityTimeout,
               Components.interfaces.nsITimer.TYPE_ONE_SHOT,
@@ -1110,7 +1160,9 @@ class YomitanHost {
               `HTTP response exceeded maximum size limit (${observedBytes} > ${maxResponseBytes} bytes)`,
             );
             clearInactivityTimer();
-            try { xmlhttp.abort(); } catch {}
+            try {
+              xmlhttp.abort();
+            } catch {}
           };
           xmlhttp.addEventListener("readystatechange", () => {
             resetInactivityTimer();
@@ -1145,7 +1197,9 @@ class YomitanHost {
       cancellerReceiver: (cancel) => {
         cancelFn = cancel;
         if (signal?.aborted) {
-          try { cancel(); } catch {}
+          try {
+            cancel();
+          } catch {}
         }
       },
     };
@@ -1157,7 +1211,9 @@ class YomitanHost {
           const reason = getRedirectBlockReason(oldChannel?.URI?.spec, newSpec);
           if (reason) {
             redirectBlockedError = new Error(reason);
-            try { oldChannel.cancel(Components.results.NS_BINDING_ABORTED); } catch {}
+            try {
+              oldChannel.cancel(Components.results.NS_BINDING_ABORTED);
+            } catch {}
             callback.onRedirectVerifyCallback(Components.results.NS_BINDING_ABORTED);
             return;
           }
@@ -1207,7 +1263,9 @@ class YomitanHost {
     } finally {
       clearInactivityTimer();
       if (signal && typeof signal.removeEventListener === "function") {
-        try { signal.removeEventListener("abort", onAbort); } catch {}
+        try {
+          signal.removeEventListener("abort", onAbort);
+        } catch {}
       }
     }
 
@@ -1287,8 +1345,9 @@ class YomitanHost {
       return this._clipboardTextOverride;
     }
     try {
-      const trans = Components.classes["@mozilla.org/widget/transferable;1"]
-        .createInstance(Components.interfaces.nsITransferable);
+      const trans = Components.classes["@mozilla.org/widget/transferable;1"].createInstance(
+        Components.interfaces.nsITransferable,
+      );
       trans.init(null);
       for (const flavor of CLIPBOARD_TEXT_FLAVORS) trans.addDataFlavor(flavor);
       Services.clipboard.getData(trans, Services.clipboard.kGlobalClipboard);
@@ -1300,8 +1359,9 @@ class YomitanHost {
 
   readClipboardImage() {
     try {
-      const trans = Components.classes["@mozilla.org/widget/transferable;1"]
-        .createInstance(Components.interfaces.nsITransferable);
+      const trans = Components.classes["@mozilla.org/widget/transferable;1"].createInstance(
+        Components.interfaces.nsITransferable,
+      );
       trans.init(null);
       for (const flavor of CLIPBOARD_IMAGE_FLAVORS) trans.addDataFlavor(flavor);
       Services.clipboard.getData(trans, Services.clipboard.kGlobalClipboard);
@@ -1322,15 +1382,16 @@ class YomitanHost {
   async saveBlobToFile(sourceWin, blob, fileName) {
     try {
       const mainWindow = Zotero.getMainWindow() || sourceWin;
-      const fp = Components.classes["@mozilla.org/filepicker;1"]
-        .createInstance(Components.interfaces.nsIFilePicker);
+      const fp = Components.classes["@mozilla.org/filepicker;1"].createInstance(Components.interfaces.nsIFilePicker);
       fp.init(mainWindow.browsingContext || mainWindow, "Save file", fp.modeSave);
       if (fileName) fp.defaultString = fileName;
       const extMatch = /\.([a-z0-9]+)$/i.exec(fileName || "");
       if (extMatch) fp.defaultExtension = extMatch[1];
       fp.appendFilters(fp.filterAll);
 
-      const rv = await new Promise((resolve) => fp.open(resolve));
+      const rv = await new Promise((resolve) => {
+        fp.open(resolve);
+      });
       if (rv !== fp.returnOK && rv !== fp.returnReplace) return false;
       const bytes = new Uint8Array(await blob.arrayBuffer());
       await IOUtils.write(fp.file.path, bytes);
@@ -1364,13 +1425,9 @@ class YomitanHost {
       parentItem = item?.parentItem || null;
     } catch {}
 
-    let documentTitle = "";
+    let documentTitle;
     try {
-      documentTitle =
-        parentItem?.getField?.("title") ||
-        item?.getField?.("title") ||
-        fallbackTitle ||
-        "";
+      documentTitle = parentItem?.getField?.("title") || item?.getField?.("title") || fallbackTitle || "";
     } catch {
       documentTitle = fallbackTitle || "";
     }
@@ -1385,8 +1442,7 @@ class YomitanHost {
         }
         if (readerType === "pdf") {
           const pageIndex =
-            reader?._internalReader?._state?.primaryViewStats?.pageIndex ??
-            reader?._state?.primaryViewStats?.pageIndex;
+            reader?._internalReader?._state?.primaryViewStats?.pageIndex ?? reader?._state?.primaryViewStats?.pageIndex;
           const pageQuery =
             typeof pageIndex === "number" && Number.isFinite(pageIndex) && pageIndex >= 0
               ? `?page=${pageIndex + 1}`
@@ -1442,9 +1498,13 @@ class YomitanHost {
       reader = Zotero.Reader?.getByTabID?.(hostWin.Zotero_Tabs.selectedID) || null;
     }
     if (!reader) {
-      reader = (Zotero.Reader?._readers || []).find(
-        (r) => !isDeadObject(r) && (r._window === hostWin || getTopChromeWindow(r._iframeWindow) === hostWin) && isWindowAlive(r._iframeWindow),
-      ) || null;
+      reader =
+        (Zotero.Reader?._readers || []).find(
+          (r) =>
+            !isDeadObject(r) &&
+            (r._window === hostWin || getTopChromeWindow(r._iframeWindow) === hostWin) &&
+            isWindowAlive(r._iframeWindow),
+        ) || null;
     }
     return {hostWin, reader};
   }
@@ -1499,7 +1559,8 @@ class YomitanHost {
     const width = Math.max(1, Math.round(targetWin.innerWidth || fallbackWin.innerWidth || 1024));
     const height = Math.max(1, Math.round(targetWin.innerHeight || fallbackWin.innerHeight || 768));
 
-    const winGlobal = targetWin.browsingContext?.currentWindowGlobal || fallbackWin.browsingContext?.currentWindowGlobal;
+    const winGlobal =
+      targetWin.browsingContext?.currentWindowGlobal || fallbackWin.browsingContext?.currentWindowGlobal;
     if (!winGlobal || typeof winGlobal.drawSnapshot !== "function") {
       throw new Error("Screenshot capture is unavailable in this Zotero runtime");
     }
@@ -1517,7 +1578,9 @@ class YomitanHost {
         } catch {}
       }
       if (hiddenLayers.length > 0 && typeof fallbackWin.requestAnimationFrame === "function") {
-        await new Promise((resolve) => fallbackWin.requestAnimationFrame(() => resolve()));
+        await new Promise((resolve) => {
+          fallbackWin.requestAnimationFrame(() => resolve());
+        });
       }
 
       const rect = new fallbackWin.DOMRect(0, 0, width, height);
@@ -1533,7 +1596,9 @@ class YomitanHost {
         const q = typeof quality === "number" ? Math.max(0, Math.min(1, quality / 100)) : 0.92;
         return mime === "image/jpeg" ? canvas.toDataURL(mime, q) : canvas.toDataURL(mime);
       } finally {
-        try { bitmap.close?.(); } catch {}
+        try {
+          bitmap.close?.();
+        } catch {}
       }
     } finally {
       for (const {layer, prevVisibility} of hiddenLayers) {
@@ -1568,9 +1633,7 @@ class YomitanHost {
         }
       } catch {}
       try {
-        const lastViewWin = !isDeadObject(reader._lastView)
-          ? reader._lastView?._iframeWindow
-          : null;
+        const lastViewWin = !isDeadObject(reader._lastView) ? reader._lastView?._iframeWindow : null;
         if (isWindowAlive(lastViewWin) && !candidateWins.includes(lastViewWin)) {
           candidateWins.push(lastViewWin);
         }
@@ -1621,11 +1684,15 @@ class YomitanHost {
         const timer = timerWin.setInterval(() => {
           attempts++;
           if (record.disposed || isDeadObject(reader) || !isWindowAlive(timerWin) || attachTargets() || attempts > 40) {
-            try { timerWin.clearInterval(timer); } catch {}
+            try {
+              timerWin.clearInterval(timer);
+            } catch {}
           }
         }, 150);
         record.cleanups.push(() => {
-          try { if (isWindowAlive(timerWin)) timerWin.clearInterval(timer); } catch {}
+          try {
+            if (isWindowAlive(timerWin)) timerWin.clearInterval(timer);
+          } catch {}
         });
       }
     }
@@ -1682,24 +1749,25 @@ class YomitanHost {
         curDoc.documentElement.dataset.yomitanAttached = "1";
       }
       try {
-        const sandbox = Components.utils.Sandbox(
-          Services.scriptSecurityManager.getSystemPrincipal(),
-          {
-            sandboxPrototype: targetWin,
-            wantXrays: false,
-          },
-        );
+        const sandbox = Components.utils.Sandbox(Services.scriptSecurityManager.getSystemPrincipal(), {
+          sandboxPrototype: targetWin,
+          wantXrays: false,
+        });
         let nuked = false;
         const nuke = () => {
           if (nuked) return;
           nuked = true;
-          try { this._readerHandleByWin.get(targetWin)?.cleanup?.(); } catch {}
+          try {
+            this._readerHandleByWin.get(targetWin)?.cleanup?.();
+          } catch {}
           try {
             if (!isDeadObject(curDoc) && curDoc.documentElement?.dataset) {
               delete curDoc.documentElement.dataset.yomitanAttached;
             }
           } catch {}
-          try { Components.utils.nukeSandbox(sandbox); } catch {}
+          try {
+            Components.utils.nukeSandbox(sandbox);
+          } catch {}
         };
         record.cleanups.push(nuke);
         targetWin.addEventListener("unload", nuke, {once: true});
@@ -1723,7 +1791,9 @@ class YomitanHost {
     const onLoad = () => inject();
     targetWin.addEventListener("load", onLoad);
     record.cleanups.push(() => {
-      try { if (isWindowAlive(targetWin)) targetWin.removeEventListener("load", onLoad); } catch {}
+      try {
+        if (isWindowAlive(targetWin)) targetWin.removeEventListener("load", onLoad);
+      } catch {}
     });
   }
 
@@ -1752,7 +1822,9 @@ class YomitanHost {
       attachChild();
       iframe.addEventListener("load", attachChild);
       record.cleanups.push(() => {
-        try { if (!isDeadObject(iframe)) iframe.removeEventListener("load", attachChild); } catch {}
+        try {
+          if (!isDeadObject(iframe)) iframe.removeEventListener("load", attachChild);
+        } catch {}
       });
     };
 
@@ -1818,7 +1890,9 @@ class YomitanHost {
       const interval = hostWindow.setInterval(() => {
         ticks++;
         if (record.disposed || !isWindowAlive(parentWin) || !isWindowAlive(hostWindow) || ticks > 25) {
-          try { if (isWindowAlive(hostWindow)) hostWindow.clearInterval(interval); } catch {}
+          try {
+            if (isWindowAlive(hostWindow)) hostWindow.clearInterval(interval);
+          } catch {}
           return;
         }
         try {
@@ -1833,7 +1907,9 @@ class YomitanHost {
         } catch {}
       }, 250);
       record.cleanups.push(() => {
-        try { if (isWindowAlive(hostWindow)) hostWindow.clearInterval(interval); } catch {}
+        try {
+          if (isWindowAlive(hostWindow)) hostWindow.clearInterval(interval);
+        } catch {}
       });
     }
   }
@@ -1857,10 +1933,14 @@ class YomitanHost {
     for (const record of this._attachedReaderRecords) {
       record.disposed = true;
       for (const observer of record.observers) {
-        try { observer.disconnect(); } catch {}
+        try {
+          observer.disconnect();
+        } catch {}
       }
       for (const cleanup of record.cleanups) {
-        try { cleanup(); } catch {}
+        try {
+          cleanup();
+        } catch {}
       }
     }
     this._attachedReaderRecords.clear();
@@ -1924,8 +2004,12 @@ function getSelectionAnchorFromReader(reader, doc) {
     let offsetY = 0;
     let cur = win;
     while (cur && cur !== hostWindow) {
-      let frameEl = null;
-      try { frameEl = cur.frameElement; } catch { break; }
+      let frameEl;
+      try {
+        frameEl = cur.frameElement;
+      } catch {
+        break;
+      }
       if (!frameEl) break;
       const fr = frameEl.getBoundingClientRect();
       offsetX += fr.left;
@@ -2038,7 +2122,8 @@ function registerReaderHooks() {
     btn.className = "toolbar-button yomitan-toolbar-button";
     btn.type = "button";
     btn.title = host.l10n("yomitan-reader-toolbar-tooltip");
-    btn.style.cssText = "display: inline-flex; align-items: center; justify-content: center; min-width: 28px; cursor: pointer;";
+    btn.style.cssText =
+      "display: inline-flex; align-items: center; justify-content: center; min-width: 28px; cursor: pointer;";
     const img = doc.createElement("img");
     img.src = CHROME_BASE + "images/yomitan-icon.svg";
     img.alt = "Yomitan";
@@ -2090,12 +2175,12 @@ function registerToolsMenu() {
 }
 
 function startup({id, version, rootURI}) {
-  const registrar = Components.classes["@mozilla.org/addons/addon-manager-startup;1"]
-    .getService(Components.interfaces.amIAddonManagerStartup);
-  chromeHandle = registrar.registerChrome(
-    Services.io.newURI(rootURI + "manifest.json"),
-    [["content", CHROME_PACKAGE, rootURI]]
+  const registrar = Components.classes["@mozilla.org/addons/addon-manager-startup;1"].getService(
+    Components.interfaces.amIAddonManagerStartup,
   );
+  chromeHandle = registrar.registerChrome(Services.io.newURI(rootURI + "manifest.json"), [
+    ["content", CHROME_PACKAGE, rootURI],
+  ]);
 
   host = new YomitanHost({
     pluginId: id || PLUGIN_ID,
@@ -2107,7 +2192,9 @@ function startup({id, version, rootURI}) {
 
   // Insert Fluent localization into already-open windows before registering MenuManager items.
   for (const window of Zotero.getMainWindows?.() || []) {
-    try { window.MozXULElement?.insertFTLIfNeeded?.(FTL_FILE); } catch {}
+    try {
+      window.MozXULElement?.insertFTLIfNeeded?.(FTL_FILE);
+    } catch {}
   }
 
   registerToolsMenu();
@@ -2122,40 +2209,49 @@ function startup({id, version, rootURI}) {
         label: "Yomitan",
         image: "images/icon48.png",
       });
-      Promise.resolve(reg).then((paneId) => {
-        if (paneId) {
-          prefPaneID = paneId;
-          if (host) host.prefPaneID = paneId;
-        }
-      }).catch((error) => Zotero.logError(error));
+      Promise.resolve(reg)
+        .then((paneId) => {
+          if (paneId) {
+            prefPaneID = paneId;
+            if (host) host.prefPaneID = paneId;
+          }
+        })
+        .catch((error) => Zotero.logError(error));
     } catch (error) {
       Zotero.logError(error);
     }
   }
 
   if (Zotero.Notifier?.registerObserver) {
-    notifierID = Zotero.Notifier.registerObserver({
-      notify(event, type) {
-        if (type === "tab" && (event === "add" || event === "select")) {
-          host?.scanAllOpenReaders();
-        }
+    notifierID = Zotero.Notifier.registerObserver(
+      {
+        notify(event, type) {
+          if (type === "tab" && (event === "add" || event === "select")) {
+            host?.scanAllOpenReaders();
+          }
+        },
       },
-    }, ["tab"]);
+      ["tab"],
+    );
   }
 
   for (const window of Zotero.getMainWindows?.() || []) onMainWindowLoad({window});
   host.scanAllOpenReaders();
   if (Zotero.uiReadyPromise) {
-    Promise.resolve(Zotero.uiReadyPromise).then(() => {
-      host?.scanAllOpenReaders();
-    }).catch(() => {});
+    Promise.resolve(Zotero.uiReadyPromise)
+      .then(() => {
+        host?.scanAllOpenReaders();
+      })
+      .catch(() => {});
   }
 }
 
 function onMainWindowLoad({window}) {
   if (!isWindowAlive(window)) return;
   const doc = window.document;
-  try { window.MozXULElement?.insertFTLIfNeeded?.(FTL_FILE); } catch {}
+  try {
+    window.MozXULElement?.insertFTLIfNeeded?.(FTL_FILE);
+  } catch {}
   host?.ensureBackground(window);
 
   // Fallback for Zotero 7 where Zotero.MenuManager is unavailable.
@@ -2165,7 +2261,10 @@ function onMainWindowLoad({window}) {
       const settingsItem = doc.createXULElement("menuitem");
       settingsItem.id = MENU_SETTINGS_ID;
       settingsItem.setAttribute("data-l10n-id", "yomitan-menu-settings");
-      settingsItem.setAttribute("label", host?.l10n("yomitan-menu-settings") || L10N_FALLBACKS["yomitan-menu-settings"]);
+      settingsItem.setAttribute(
+        "label",
+        host?.l10n("yomitan-menu-settings") || L10N_FALLBACKS["yomitan-menu-settings"],
+      );
       settingsItem.addEventListener("command", () => host?.openSettings());
       menu.append(settingsItem);
 
@@ -2214,11 +2313,15 @@ function onMainWindowUnload({window}) {
   }
   doc?.querySelector?.(`link[href="${FTL_FILE}"]`)?.remove();
   if (window.__yomitanOnTabSelect && window.Zotero_Tabs?.removeListener) {
-    try { window.Zotero_Tabs.removeListener("select", window.__yomitanOnTabSelect); } catch {}
+    try {
+      window.Zotero_Tabs.removeListener("select", window.__yomitanOnTabSelect);
+    } catch {}
     delete window.__yomitanOnTabSelect;
   }
   if (window.__yomitanOnDeactivate) {
-    try { window.removeEventListener("deactivate", window.__yomitanOnDeactivate); } catch {}
+    try {
+      window.removeEventListener("deactivate", window.__yomitanOnDeactivate);
+    } catch {}
     delete window.__yomitanOnDeactivate;
   }
 }
@@ -2237,19 +2340,25 @@ function shutdown(_data, reason) {
 
   if (registeredMenuIDs.length > 0 && Zotero.MenuManager?.unregisterMenu) {
     for (const id of registeredMenuIDs.splice(0)) {
-      try { Zotero.MenuManager.unregisterMenu(id); } catch {}
+      try {
+        Zotero.MenuManager.unregisterMenu(id);
+      } catch {}
     }
   }
   useMenuManager = false;
 
   if (prefPaneID && Zotero.PreferencePanes?.unregister) {
-    try { Zotero.PreferencePanes.unregister(prefPaneID); } catch {}
+    try {
+      Zotero.PreferencePanes.unregister(prefPaneID);
+    } catch {}
     prefPaneID = null;
   }
 
   if (readerEventHandlers.length > 0 && Zotero.Reader?.unregisterEventListener) {
     for (const {type, handler} of readerEventHandlers.splice(0)) {
-      try { Zotero.Reader.unregisterEventListener(type, handler); } catch {}
+      try {
+        Zotero.Reader.unregisterEventListener(type, handler);
+      } catch {}
     }
   }
 
