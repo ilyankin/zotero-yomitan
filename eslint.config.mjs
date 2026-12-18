@@ -40,7 +40,7 @@ export default [
   {
     files: ["scripts/**/*.mjs", "tests/zotero.mjs", "tests/unit/**/*.mjs", "*.config.mjs"],
     languageOptions: {
-      ecmaVersion: 2024,
+      ecmaVersion: 2025,
       sourceType: "module",
       globals: globals.node,
     },

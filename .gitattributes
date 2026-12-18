@@ -37,3 +37,6 @@
 *.mp3           binary
 *.ogg           binary
 *.wav           binary
+
+# Preserve whitespace in unified diff context lines.
+*.patch         text eol=lf whitespace=-blank-at-eol

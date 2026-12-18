@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=20.11.0"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "browserslist": [
     "firefox >= 115"
@@ -19,8 +19,10 @@
     "test:unit": "node --test tests/unit/*.test.mjs",
     "test:integration": "npm run build && node tests/zotero.mjs",
     "test": "npm run test:integration",
-    "check": "npm run lint && npm run lint:css && npm run format:check && npm run test:unit",
-    "check:all": "npm run check && npm run test:integration"
+    "check": "npm run lint && npm run lint:css && npm run format:check && npm run test:unit && npm run verify:patches",
+    "check:all": "npm run check && npm run test:integration",
+    "verify:patches": "node scripts/verify-patches.mjs",
+    "upstream:compare": "node scripts/verify-patches.mjs --latest"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
