@@ -23,11 +23,14 @@
     "check:all": "npm run check && npm run test:integration",
     "verify:patches": "node scripts/verify-patches.mjs",
     "upstream:compare": "node scripts/verify-patches.mjs --latest",
-    "verify:addon": "node scripts/verify-addon.mjs"
+    "verify:addon": "node scripts/verify-addon.mjs",
+    "verify:xpi": "node scripts/build.mjs --verify-xpi",
+    "verify:release": "node scripts/build.mjs --release --verify-xpi"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@fluent/syntax": "^0.19.0",
+    "esbuild": "0.25.1",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "fflate": "^0.8.4",
