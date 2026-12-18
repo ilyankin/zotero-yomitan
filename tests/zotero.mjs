@@ -13,6 +13,16 @@ function resolveZoteroBin() {
   if (process.platform === "darwin" && existsSync(macDefault)) return macDefault;
   return "zotero";
 }
+
+async function removeTestWorkspace(dir) {
+  if (process.platform === "darwin") {
+    try {
+      execFileSync("/bin/chmod", ["-RN", dir], {stdio: "ignore"});
+    } catch {}
+  }
+  await rm(dir, {recursive: true, force: true});
+}
+
 const zoteroBin = resolveZoteroBin();
 
 function createMinimalPdf(text) {
@@ -729,7 +739,7 @@ try {
   });
   await rm(join(extensions, "driver@zotero.local.xpi"), {force: true});
   if (testPassed && !process.env.KEEP_TEST_PROFILE) {
-    await rm(root, {recursive: true, force: true});
+    await removeTestWorkspace(root);
   } else if (!testPassed) {
     console.error("Preserved failed test workspace:", root);
   }
