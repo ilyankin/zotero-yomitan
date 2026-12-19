@@ -9,7 +9,7 @@ Run these commands from the plugin root. Last tested on 2026-12-22 with Node 26.
 Check `node --version` against [package.json](package.json). Install Git and the `zip` CLI. The first build downloads Yomitan and its locked dependencies. For integration tests, install Zotero and set `ZOTERO_BIN` if the executable is outside the default macOS location and your PATH.
 
 1. Run `npm ci --ignore-scripts` to install the locked development tools.
-2. Run `npm run check`. It checks formatting, JS and CSS lint, types in `scripts/`, the manifest, localizations, preferences, unit tests and the [reviewed patch](patches/yomitan.patch). The last line identifies the verified Yomitan commit.
+2. Run `npm run check`. It checks formatting, JS and CSS lint, types in `scripts/`, the manifest, localizations, preferences, unit tests and the [reviewed patch](patches/yomitan.patch). The last line identifies the verified Yomitan commit. Run `npm run test:coverage` to verify unit test coverage thresholds for extracted pure modules, the reader adapter, storage, and package verification.
 3. Run `npm run build`. It checks the patched modules in the esbuild outputs, validates local resources and compares the archive with the build output before writing `dist/zotero-yomitan.xpi`.
 4. Run `npm run verify:xpi` to compare an existing XPI with a fresh build without replacing it. A mismatch names the first missing, changed or extra file.
 5. Run `npm test` for two headless Zotero launches in a temporary profile. Look for `ALL MVP CHECKS PASSED`. Use `npm run check:all` to run the checks and integration tests together.
@@ -38,7 +38,7 @@ The [registry](scripts/yomitan.json) pins the upstream commit and lists required
 
 The port adapts the [pinned Yomitan source](scripts/yomitan.json) for Zotero’s Gecko/XUL runtime.
 
-- Added Zotero bootstrap host (`addon/bootstrap.js`), XUL floating popup panel, settings tab integration, and `chrome.storage.local` persistence (`yomitan-storage.json`).
+- Added modular Zotero bootstrap host (`src/bootstrap.js`, `src/host/`, `src/core/`, `src/reader/reader-adapter.js`, bundled into `bootstrap.js`), XUL floating popup panel, settings tab integration, and `chrome.storage.local` persistence (`yomitan-storage.json`).
 - Added an in-process `chrome.*` / `Application` / `API` bridge (`src/chrome-shim.js`) and reader scanner (`src/reader-scanner.js`) for PDF and EPUB documents (including Shadow DOM chapters).
 - Applied [the reviewed patch](patches/yomitan.patch) for `chrome://yomitan/content/` asset paths, classic Web Worker loading, direct 2D canvas media rendering, native file export / external URL handling, and `TemplateRendererProxy` iframe bridging.
 - Hid browser-extension-only settings sections in `addon/zotero-settings.css`.
