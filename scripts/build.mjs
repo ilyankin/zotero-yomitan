@@ -37,6 +37,27 @@ try {
   }
   for (const file of assets) await writeFile(join(stage, relative("ext", file)), required(file));
 
+  const bootstrapBuild = await build({
+    write: false,
+    entryPoints: ["src/bootstrap.js"],
+    outfile: join(stage, "bootstrap.js"),
+    bundle: true,
+    format: "iife",
+    globalName: "__yomitanBootstrap",
+    target: "firefox115",
+    footer: {
+      js: [
+        "function install(...args) { return __yomitanBootstrap.install(...args); }",
+        "function uninstall(...args) { return __yomitanBootstrap.uninstall(...args); }",
+        "function startup(...args) { return __yomitanBootstrap.startup(...args); }",
+        "function shutdown(...args) { return __yomitanBootstrap.shutdown(...args); }",
+        "function onMainWindowLoad(...args) { return __yomitanBootstrap.onMainWindowLoad(...args); }",
+        "function onMainWindowUnload(...args) { return __yomitanBootstrap.onMainWindowUnload(...args); }",
+      ].join("\n"),
+    },
+    legalComments: "eof",
+  });
+
   /** @type {Set<string>} */
   const loaded = new Set();
   const {metafile, outputFiles} = await build({
@@ -86,7 +107,7 @@ try {
     );
     expected.set(file, await readFile(path));
   }
-  for (const {path, contents} of outputFiles) {
+  for (const {path, contents} of [...bootstrapBuild.outputFiles, ...outputFiles]) {
     expected.set(relative(stage, path), Buffer.from(contents));
     await writeFile(path, contents);
   }

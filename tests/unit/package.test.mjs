@@ -50,6 +50,14 @@ test("catches bad Fluent syntax, variables, attributes and preference bindings",
     /yomitan-prefs-open-settings-btn/,
   );
   assert.throws(change("preferences.xhtml", "<button", "<button onclick='bad()'"), /onclick/);
+  assert.throws(
+    () => verifyAddon(source, false, ['export const PLUGIN_ID = "yomitan@zotero.local"; host.l10n("missing-key");']),
+    /missing-key/,
+  );
+  assert.throws(
+    () => verifyAddon(source, false, ['export const PLUGIN_ID = "yomitan@zotero.local"; {"yomitan-missing-fb": "x"};']),
+    /yomitan-missing-fb/,
+  );
 });
 
 test("rejects inconsistent manifest ID and placeholder update URL in release mode", () => {

@@ -1,0 +1,371 @@
+import {normalizeLookupText} from "./core/text-normalization.js";
+import {
+  BG_FRAME_ID,
+  CHROME_BASE,
+  CHROME_PACKAGE,
+  FTL_FILE,
+  L10N_FALLBACKS,
+  MENU_LOOKUP_ID,
+  MENU_SETTINGS_ID,
+  PLUGIN_ID,
+  POPUP_PANEL_ID,
+} from "./host/constants.js";
+import {YomitanHost} from "./host/host.js";
+import {getTopChromeWindow, isDeadObject, isWindowAlive} from "./host/platform.js";
+import {
+  getReaderHostWindow,
+  getReaderRootWindow,
+  getSelectionAnchorRect,
+  registerReaderEventListener,
+  unregisterReaderEventListener,
+} from "./reader/reader-adapter.js";
+
+let chromeHandle = null;
+let host = null;
+const readerEventHandlers = [];
+let notifierID = null;
+let prefPaneID = null;
+const registeredMenuIDs = [];
+let useMenuManager = false;
+
+export function install() {}
+export function uninstall() {}
+
+function lookupReaderText(reader, doc, text) {
+  if (!host) return;
+  const normalized = normalizeLookupText(text);
+  if (!normalized) return;
+  const hostWindow = getReaderHostWindow(reader, doc);
+  if (!isWindowAlive(hostWindow)) return;
+  const anchor = getSelectionAnchorRect(reader, doc);
+  const meta = host.getReaderMetadata(reader, reader?.type || "reader", doc?.title || "");
+  const sentence = host.getActiveSelectionSentence(reader);
+  void host.lookupTextInPopup(hostWindow, normalized, anchor, {
+    optionsContext: {depth: 0, url: meta.url},
+    documentTitle: meta.documentTitle,
+    ...(sentence ? {sentence} : {}),
+  });
+}
+
+function registerReaderHooks() {
+  if (readerEventHandlers.length > 0) return;
+
+  const addListener = (type, fn) => {
+    const handler = (event) => {
+      if (!host) return;
+      fn(event);
+    };
+    if (registerReaderEventListener(type, handler, PLUGIN_ID)) {
+      readerEventHandlers.push({type, handler});
+    }
+  };
+
+  // 1. Add a native "Yomitan" lookup button to PDF/EPUB/snapshot text selection popup.
+  addListener("renderTextSelectionPopup", (event) => {
+    const {reader, doc, params, append} = event;
+    host.attachToReader(reader);
+    const selectedText = (params?.annotation?.text || params?.text || "").trim();
+    if (!selectedText) return;
+
+    const btn = doc.createElement("button");
+    btn.className = "toolbar-button yomitan-selection-lookup-button";
+    btn.type = "button";
+    btn.title = host.l10n("yomitan-reader-lookup-tooltip");
+    btn.textContent = host.l10n("yomitan-reader-lookup-button");
+    btn.style.cssText = "padding: 2px 8px; font-size: 12px; font-weight: 600; cursor: pointer;";
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      lookupReaderText(reader, doc, selectedText);
+    });
+    append(btn);
+  });
+
+  // 2. Add "Look up in Yomitan" to reader context menu when text is selected and enabled in settings.
+  addListener("createViewContextMenu", (event) => {
+    const {reader, params, append} = event;
+    host.attachToReader(reader);
+    if (!host.isContextMenuEnabled(reader?.type || "reader")) return;
+    const selectedText = (params?.annotation?.text || params?.text || "").trim();
+    if (!selectedText) return;
+    append({
+      label: host.l10n("yomitan-reader-lookup"),
+      onCommand: () => lookupReaderText(reader, getReaderRootWindow(reader)?.document, selectedText),
+    });
+  });
+
+  // 3. Add "Look up in Yomitan" to right-click menu on existing annotations (viewer & sidebar).
+  addListener("createAnnotationContextMenu", (event) => {
+    const {reader, params, append} = event;
+    host.attachToReader(reader);
+    if (!host.isContextMenuEnabled(reader?.type || "reader")) return;
+    let annotationText = (params?.annotation?.text || params?.text || "").trim();
+    if (!annotationText && Array.isArray(params?.ids) && params.ids.length > 0) {
+      try {
+        const annItem = Zotero.Items?.get?.(params.ids[0]);
+        annotationText = (annItem?.annotationText || "").trim();
+      } catch {}
+    }
+    if (!annotationText) return;
+    append({
+      label: host.l10n("yomitan-reader-lookup"),
+      onCommand: () => lookupReaderText(reader, getReaderRootWindow(reader)?.document, annotationText),
+    });
+  });
+
+  // 4. Add a compact icon button in reader toolbar and attach scanner as soon as a reader renders.
+  addListener("renderToolbar", (event) => {
+    const {reader, doc, append} = event;
+    host.attachToReader(reader);
+    const btn = doc.createElement("button");
+    btn.className = "toolbar-button yomitan-toolbar-button";
+    btn.type = "button";
+    btn.title = host.l10n("yomitan-reader-toolbar-tooltip");
+    btn.style.cssText =
+      "display: inline-flex; align-items: center; justify-content: center; min-width: 28px; cursor: pointer;";
+    const img = doc.createElement("img");
+    img.src = CHROME_BASE + "images/yomitan-icon.svg";
+    img.alt = "Yomitan";
+    img.style.cssText = "width: 16px; height: 16px; display: block; pointer-events: none;";
+    btn.append(img);
+    btn.addEventListener("click", () => host?.openSettings());
+    append(btn);
+  });
+}
+
+function registerToolsMenu() {
+  if (!Zotero.MenuManager?.registerMenu) return;
+  try {
+    const id = Zotero.MenuManager.registerMenu({
+      menuID: "yomitan-tools-menu",
+      pluginID: PLUGIN_ID,
+      target: "main/menubar/tools",
+      menus: [
+        {
+          menuType: "menuitem",
+          l10nID: "yomitan-menu-settings",
+          onCommand: () => host?.openSettings(),
+        },
+        {
+          menuType: "menuitem",
+          l10nID: "yomitan-menu-lookup",
+          onCommand: (event) => {
+            const win = getTopChromeWindow(event?.target?.ownerDocument?.defaultView);
+            if (!host?.lookupSelectionInWindow(win)) {
+              const {reader} = host?._resolveActiveReader?.(win) || {};
+              if (reader) {
+                host?.showToast?.(host.l10n("yomitan-toast-no-selection"));
+              } else {
+                host?.openSettings("#dictionaries");
+              }
+            }
+          },
+        },
+      ],
+    });
+    if (id) {
+      registeredMenuIDs.push(id);
+      useMenuManager = true;
+    }
+  } catch (error) {
+    Zotero.logError(error);
+    useMenuManager = false;
+  }
+}
+
+export function startup({id, version, rootURI}) {
+  const registrar = Components.classes["@mozilla.org/addons/addon-manager-startup;1"].getService(
+    Components.interfaces.amIAddonManagerStartup,
+  );
+  chromeHandle = registrar.registerChrome(Services.io.newURI(rootURI + "manifest.json"), [
+    ["content", CHROME_PACKAGE, rootURI],
+  ]);
+
+  host = new YomitanHost({
+    pluginId: id || PLUGIN_ID,
+    pluginVersion: version || "0.2.0",
+    rootURI,
+  });
+  host.initStoragePath();
+  Zotero.Yomitan = host;
+
+  // Insert Fluent localization into already-open windows before registering MenuManager items.
+  for (const window of Zotero.getMainWindows?.() || []) {
+    try {
+      window.MozXULElement?.insertFTLIfNeeded?.(FTL_FILE);
+    } catch {}
+  }
+
+  registerToolsMenu();
+  registerReaderHooks();
+
+  if (Zotero.PreferencePanes?.register) {
+    try {
+      const reg = Zotero.PreferencePanes.register({
+        pluginID: PLUGIN_ID,
+        src: "preferences.xhtml",
+        scripts: ["preferences.js"],
+        label: "Yomitan",
+        image: "images/icon48.png",
+      });
+      Promise.resolve(reg)
+        .then((paneId) => {
+          if (paneId) {
+            prefPaneID = paneId;
+            if (host) host.prefPaneID = paneId;
+          }
+        })
+        .catch((error) => Zotero.logError(error));
+    } catch (error) {
+      Zotero.logError(error);
+    }
+  }
+
+  if (Zotero.Notifier?.registerObserver) {
+    notifierID = Zotero.Notifier.registerObserver(
+      {
+        notify(event, type) {
+          if (type === "tab" && (event === "add" || event === "select")) {
+            host?.scanAllOpenReaders();
+          }
+        },
+      },
+      ["tab"],
+    );
+  }
+
+  for (const window of Zotero.getMainWindows?.() || []) onMainWindowLoad({window});
+  host.scanAllOpenReaders();
+  if (Zotero.uiReadyPromise) {
+    Promise.resolve(Zotero.uiReadyPromise)
+      .then(() => {
+        host?.scanAllOpenReaders();
+      })
+      .catch(() => {});
+  }
+}
+
+export function onMainWindowLoad({window}) {
+  if (!isWindowAlive(window)) return;
+  const doc = window.document;
+  try {
+    window.MozXULElement?.insertFTLIfNeeded?.(FTL_FILE);
+  } catch {}
+  host?.ensureBackground(window);
+
+  // Fallback for Zotero 7 where Zotero.MenuManager is unavailable.
+  if (!useMenuManager) {
+    const menu = doc.getElementById("menu_ToolsPopup");
+    if (menu && !doc.getElementById(MENU_SETTINGS_ID)) {
+      const settingsItem = doc.createXULElement("menuitem");
+      settingsItem.id = MENU_SETTINGS_ID;
+      settingsItem.setAttribute("data-l10n-id", "yomitan-menu-settings");
+      settingsItem.setAttribute(
+        "label",
+        host?.l10n("yomitan-menu-settings") || L10N_FALLBACKS["yomitan-menu-settings"],
+      );
+      settingsItem.addEventListener("command", () => host?.openSettings());
+      menu.append(settingsItem);
+
+      const lookupItem = doc.createXULElement("menuitem");
+      lookupItem.id = MENU_LOOKUP_ID;
+      lookupItem.setAttribute("data-l10n-id", "yomitan-menu-lookup");
+      lookupItem.setAttribute("label", host?.l10n("yomitan-menu-lookup") || L10N_FALLBACKS["yomitan-menu-lookup"]);
+      lookupItem.addEventListener("command", () => {
+        if (!host?.lookupSelectionInWindow(window)) {
+          const {reader} = host?._resolveActiveReader?.(window) || {};
+          if (reader) {
+            host?.showToast?.(host.l10n("yomitan-toast-no-selection"));
+          } else {
+            host?.openSettings("#dictionaries");
+          }
+        }
+      });
+      menu.append(lookupItem);
+    }
+  }
+
+  if (!window.__yomitanOnTabSelect && window.Zotero_Tabs?.addListener) {
+    const onTabSelect = () => {
+      host?.hidePopupForWindow(window);
+      host?.scanAllOpenReaders();
+    };
+    window.__yomitanOnTabSelect = onTabSelect;
+    window.Zotero_Tabs.addListener("select", onTabSelect);
+  }
+
+  if (!window.__yomitanOnDeactivate) {
+    const onDeactivate = () => {
+      host?.onWindowFocusLost(window);
+    };
+    window.__yomitanOnDeactivate = onDeactivate;
+    window.addEventListener("deactivate", onDeactivate);
+  }
+}
+
+export function onMainWindowUnload({window}) {
+  if (!window || isDeadObject(window)) return;
+  const doc = window.document;
+  host?.onHostWindowUnload(window);
+  for (const id of [MENU_SETTINGS_ID, MENU_LOOKUP_ID, POPUP_PANEL_ID, BG_FRAME_ID]) {
+    doc?.getElementById?.(id)?.remove();
+  }
+  doc?.querySelector?.(`link[href="${FTL_FILE}"]`)?.remove();
+  if (window.__yomitanOnTabSelect && window.Zotero_Tabs?.removeListener) {
+    try {
+      window.Zotero_Tabs.removeListener("select", window.__yomitanOnTabSelect);
+    } catch {}
+    delete window.__yomitanOnTabSelect;
+  }
+  if (window.__yomitanOnDeactivate) {
+    try {
+      window.removeEventListener("deactivate", window.__yomitanOnDeactivate);
+    } catch {}
+    delete window.__yomitanOnDeactivate;
+  }
+}
+
+export function shutdown(_data, reason) {
+  if (notifierID !== null && Zotero.Notifier?.unregisterObserver) {
+    Zotero.Notifier.unregisterObserver(notifierID);
+    notifierID = null;
+  }
+
+  const isAppShutdown = typeof APP_SHUTDOWN !== "undefined" && reason === APP_SHUTDOWN;
+  if (isAppShutdown) {
+    host?.closeDatabase();
+    return;
+  }
+
+  if (registeredMenuIDs.length > 0 && Zotero.MenuManager?.unregisterMenu) {
+    for (const id of registeredMenuIDs.splice(0)) {
+      try {
+        Zotero.MenuManager.unregisterMenu(id);
+      } catch {}
+    }
+  }
+  useMenuManager = false;
+
+  if (prefPaneID && Zotero.PreferencePanes?.unregister) {
+    try {
+      Zotero.PreferencePanes.unregister(prefPaneID);
+    } catch {}
+    prefPaneID = null;
+  }
+
+  if (readerEventHandlers.length > 0) {
+    for (const {type, handler} of readerEventHandlers.splice(0)) {
+      try {
+        unregisterReaderEventListener(type, handler);
+      } catch {}
+    }
+  }
+
+  host?.closePluginTabs();
+  host?.cleanupAll();
+  for (const window of Zotero.getMainWindows?.() || []) onMainWindowUnload({window});
+  if (Zotero.Yomitan === host) delete Zotero.Yomitan;
+  host = null;
+  chromeHandle?.destruct();
+  chromeHandle = null;
+}

@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import {describe, it} from "node:test";
-import {loadBootstrapSandbox} from "./helpers/load-bootstrap.mjs";
-
-const {normalizeLookupText, uint8ArrayToBase64} = loadBootstrapSandbox();
+import {normalizeLookupText, uint8ArrayToBase64} from "../../src/core/text-normalization.js";
 
 describe("normalizeLookupText", () => {
   it("joins single and consecutive CJK line breaks", () => {

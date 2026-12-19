@@ -46,21 +46,22 @@ export default [
     },
   },
   {
-    files: ["addon/bootstrap.js"],
+    files: ["src/core/**/*.js"],
     languageOptions: {
       ecmaVersion: 2024,
-      sourceType: "script",
-      globals: zoteroPrivilegedGlobals,
+      sourceType: "module",
+      globals: {
+        URL: "readonly",
+        btoa: "readonly",
+      },
     },
-    rules: {
-      "no-unused-vars": [
-        "error",
-        {
-          argsIgnorePattern: "^_",
-          caughtErrorsIgnorePattern: "^_",
-          varsIgnorePattern: "^(install|uninstall|startup|shutdown|onMainWindowLoad|onMainWindowUnload)$",
-        },
-      ],
+  },
+  {
+    files: ["src/bootstrap.js", "src/host/**/*.js", "src/reader/reader-adapter.js"],
+    languageOptions: {
+      ecmaVersion: 2024,
+      sourceType: "module",
+      globals: zoteroPrivilegedGlobals,
     },
   },
   {
@@ -111,8 +112,8 @@ export default [
     },
   },
   {
-    files: ["src/**/*.js"],
-    ignores: ["src/dictionary-worker.js"],
+    files: ["src/*.js"],
+    ignores: ["src/bootstrap.js", "src/dictionary-worker.js"],
     languageOptions: {
       ecmaVersion: 2024,
       sourceType: "module",

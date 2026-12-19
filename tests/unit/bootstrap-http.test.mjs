@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
 import {describe, it} from "node:test";
-import {loadBootstrapSandbox} from "./helpers/load-bootstrap.mjs";
-
-const {FORBIDDEN_REQUEST_HEADERS, YomitanHost, getRedirectBlockReason, isLoopbackHost} = loadBootstrapSandbox();
+import {
+  FORBIDDEN_REQUEST_HEADERS,
+  buildAppUserAgent,
+  getRedirectBlockReason,
+  isLoopbackHost,
+  parseResponseHeaders,
+  resolveHttpUserAgent,
+  sanitizeRequestHeaders,
+} from "../../src/core/http-policy.js";
 
 describe("isLoopbackHost", () => {
   it("recognizes IPv4, IPv6, and localhost loopback addresses", () => {
@@ -61,23 +67,72 @@ describe("HTTP headers and User-Agent policy", () => {
     }
   });
 
+  it("sanitizes headers from plain objects, arrays, and Headers-like iterables", () => {
+    const objResult = sanitizeRequestHeaders(
+      {
+        Accept: "application/json",
+        Cookie: "secret=1",
+        "User-Agent": "Spoof",
+        Origin: "https://origin.example",
+        "Bad\r\nKey": "x",
+        "X-Bad-Val": "a\nb",
+      },
+      "https://initial.example",
+    );
+    assert.deepEqual(objResult, {
+      headers: {Accept: "application/json"},
+      customOrigin: "https://origin.example",
+    });
+
+    const mapResult = sanitizeRequestHeaders(
+      new Map([
+        ["X-Test", "1"],
+        ["Referer", "https://bad.example"],
+      ]),
+      "https://initial.example\r\nEvil: 1",
+    );
+    assert.deepEqual(mapResult, {
+      headers: {"X-Test": "1"},
+      customOrigin: null,
+    });
+
+    const arrResult = sanitizeRequestHeaders([["X-Arr", "ok"]], "https://safe.example");
+    assert.deepEqual(arrResult, {
+      headers: {"X-Arr": "ok"},
+      customOrigin: "https://safe.example",
+    });
+  });
+
+  it("parses raw CRLF response headers and skips malformed lines", () => {
+    assert.deepEqual(parseResponseHeaders("Content-Type: text/html; charset=utf-8\r\n:ignored\r\nX-Test: a:b\n"), [
+      ["Content-Type", "text/html; charset=utf-8"],
+      ["X-Test", "a:b"],
+    ]);
+    assert.deepEqual(parseResponseHeaders(""), []);
+  });
+
   it("builds app User-Agent without literal Zotero/ token", () => {
-    const host = new YomitanHost({
+    const ua = buildAppUserAgent({
       pluginVersion: "0.2.0",
       homepageUrl: "https://github.com/yomidevs/yomitan",
+      zoteroVersion: "8.0.0",
     });
-    const ua = host.getAppUserAgent();
     assert.equal(ua, "ZoteroYomitan/0.2.0 (+https://github.com/yomidevs/yomitan; Zotero 8.0.0)");
     assert.equal(ua.includes("Zotero/"), false);
+
+    assert.equal(
+      buildAppUserAgent({pluginVersion: "0.2.0", homepageUrl: "javascript:alert(1)", zoteroVersion: ""}),
+      "ZoteroYomitan/0.2.0 (Zotero)",
+    );
   });
 
   it("resolves User-Agent according to mode and host", () => {
-    const host = new YomitanHost({pluginVersion: "0.2.0"});
-    assert.equal(host.resolveHttpUserAgent("default", "https://commons.wikimedia.org/w/api.php"), null);
-    assert.equal(host.resolveHttpUserAgent("app", "https://example.com/dict.zip"), host.getAppUserAgent());
-    assert.equal(host.resolveHttpUserAgent("auto", "https://commons.wikimedia.org/w/api.php"), host.getAppUserAgent());
-    assert.equal(host.resolveHttpUserAgent("auto", "https://en.wiktionary.org/wiki/test"), host.getAppUserAgent());
-    assert.equal(host.resolveHttpUserAgent("auto", "https://jisho.org/search/test"), null);
-    assert.equal(host.resolveHttpUserAgent("auto", "not-a-url"), null);
+    const appUa = buildAppUserAgent({pluginVersion: "0.2.0", zoteroVersion: "8.0.0"});
+    assert.equal(resolveHttpUserAgent("default", "https://commons.wikimedia.org/w/api.php", appUa), null);
+    assert.equal(resolveHttpUserAgent("app", "https://example.com/dict.zip", appUa), appUa);
+    assert.equal(resolveHttpUserAgent("auto", "https://commons.wikimedia.org/w/api.php", appUa), appUa);
+    assert.equal(resolveHttpUserAgent("auto", "https://en.wiktionary.org/wiki/test", appUa), appUa);
+    assert.equal(resolveHttpUserAgent("auto", "https://jisho.org/search/test", appUa), null);
+    assert.equal(resolveHttpUserAgent("auto", "not-a-url", appUa), null);
   });
 });

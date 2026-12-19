@@ -1,0 +1,226 @@
+import {computePopupGeometry} from "../core/popup-geometry.js";
+import {normalizeLookupText} from "../core/text-normalization.js";
+import {CHROME_BASE, POPUP_PANEL_ID} from "./constants.js";
+import {isDeadObject, isWindowAlive} from "./platform.js";
+
+export class PopupManager {
+  constructor({getEffectiveTheme, clearActiveHighlight, setActiveHighlight, onActiveWindow}) {
+    this._getEffectiveTheme = getEffectiveTheme;
+    this._clearActiveHighlight = clearActiveHighlight;
+    this._setActiveHighlight = setActiveHighlight;
+    this._onActiveWindow = onActiveWindow;
+    this._popupByWindow = new WeakMap();
+    this._popupWindows = new Set();
+    this._popupHostWindowByFrameWin = new WeakMap();
+    this._popupControllerByFrameWin = new WeakMap();
+  }
+
+  registerPopupController(frameWin, controller) {
+    this._popupControllerByFrameWin.set(frameWin, controller);
+  }
+
+  removePopupForWindow(win) {
+    if (!win) return;
+    const entry = this._popupByWindow.get(win);
+    if (entry) {
+      try {
+        entry.frame?.contentWindow?.__yomitanPopup?.clear?.();
+      } catch {}
+      try {
+        if (entry.panel?.state && entry.panel.state !== "closed") {
+          entry.panel.hidePopup();
+        }
+      } catch {}
+      try {
+        entry.panel?.remove?.();
+      } catch {}
+      this._popupByWindow.delete(win);
+    }
+    this._popupWindows.delete(win);
+  }
+
+  async _ensurePopup(hostWindow) {
+    let entry = this._popupByWindow.get(hostWindow);
+    if (entry && entry.panel.isConnected) {
+      await entry.readyPromise;
+      return entry;
+    }
+
+    const doc = hostWindow.document;
+    doc.getElementById(POPUP_PANEL_ID)?.remove();
+
+    const panel = doc.createXULElement("panel");
+    panel.id = POPUP_PANEL_ID;
+    panel.setAttribute("noautohide", "true");
+    panel.setAttribute("noautofocus", "true");
+    panel.setAttribute("level", "floating");
+    panel.style.cssText = [
+      "padding: 0",
+      "margin: 0",
+      "border: 1px solid var(--material-border, rgba(128, 128, 128, 0.35))",
+      "border-radius: 8px",
+      "overflow: hidden",
+      "box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25)",
+      "background: transparent",
+      "color-scheme: light dark",
+    ].join(";");
+
+    const frame = doc.createXULElement("iframe");
+    frame.style.cssText = "width: 440px; height: 340px; border: none; display: block;";
+    frame.setAttribute("src", CHROME_BASE + "popup.html");
+    panel.append(frame);
+    doc.documentElement.append(panel);
+
+    panel.addEventListener("popuphidden", () => {
+      try {
+        frame.contentWindow?.__yomitanPopup?.onVisibilityChange?.(false);
+      } catch {}
+      this._clearActiveHighlight();
+    });
+
+    const readyPromise = new Promise((resolve, reject) => {
+      const deadline = Date.now() + 15000;
+      const poll = () => {
+        if (!isWindowAlive(hostWindow) || isDeadObject(frame)) {
+          reject(new Error("Host window closed while loading Yomitan popup"));
+          return;
+        }
+        const fw = frame.contentWindow;
+        if (fw?.__yomitanPopup) {
+          this._popupHostWindowByFrameWin.set(fw, hostWindow);
+          resolve(fw.__yomitanPopup);
+          return;
+        }
+        if (fw?.document?.documentElement?.dataset?.error) {
+          reject(new Error(fw.document.documentElement.dataset.error));
+          return;
+        }
+        if (Date.now() > deadline) {
+          reject(new Error("Timed out waiting for Yomitan popup"));
+          return;
+        }
+        hostWindow.setTimeout(poll, 30);
+      };
+      poll();
+    });
+
+    entry = {panel, frame, readyPromise, width: 440, height: 340};
+    this._popupByWindow.set(hostWindow, entry);
+    this._popupWindows.add(hostWindow);
+    // Clean up automatically if hostWindow is a detached reader window.
+    hostWindow.addEventListener("unload", () => this.removePopupForWindow(hostWindow), {once: true});
+    await readyPromise;
+    return entry;
+  }
+
+  _positionPopup(hostWindow, entry, anchorRect, layout = {}) {
+    const {panel, frame} = entry;
+    const {x, y, width} = computePopupGeometry({
+      windowBounds: {
+        screenX: hostWindow.screenX,
+        screenY: hostWindow.screenY,
+        outerWidth: hostWindow.outerWidth,
+        outerHeight: hostWindow.outerHeight,
+      },
+      popupSize: {width: entry.width, height: entry.height},
+      anchorRect,
+      layout,
+    });
+    frame.style.width = `${width}px`;
+
+    if (panel.state === "open") {
+      panel.moveTo(x, y);
+    } else {
+      panel.openPopupAtScreen(x, y, false);
+    }
+  }
+
+  async showPopupContent(hostWindow, details, anchorRect, onHideClearHighlight = null, meta = {}) {
+    if (!isWindowAlive(hostWindow)) return;
+    this._setActiveHighlight(onHideClearHighlight);
+    this._onActiveWindow(hostWindow);
+
+    const entry = await this._ensurePopup(hostWindow);
+    const controller = await entry.readyPromise;
+    if (details?.state && !details.state.pageTheme) {
+      details.state.pageTheme = this._getEffectiveTheme(hostWindow);
+    }
+    const layout = await controller.showContent(details);
+    this._positionPopup(hostWindow, entry, anchorRect, {...layout, writingMode: meta.writingMode});
+    controller.onVisibilityChange?.(true);
+  }
+
+  async lookupTextInPopup(hostWindow, text, anchorRect, extra = {}) {
+    if (!isWindowAlive(hostWindow)) return;
+    const normalized = normalizeLookupText(text);
+    if (!normalized) return;
+    this._onActiveWindow(hostWindow);
+    const entry = await this._ensurePopup(hostWindow);
+    const controller = await entry.readyPromise;
+    const layout = await controller.lookupText(normalized, {
+      ...extra,
+      pageTheme: extra.pageTheme || this._getEffectiveTheme(hostWindow),
+    });
+    this._positionPopup(hostWindow, entry, anchorRect, {...layout, writingMode: extra.writingMode});
+    controller.onVisibilityChange?.(true);
+  }
+
+  hidePopupForWindow(hostWindow) {
+    if (isWindowAlive(hostWindow)) {
+      const entry = this._popupByWindow.get(hostWindow);
+      if (entry?.panel && !isDeadObject(entry.panel) && entry.panel.state !== "closed") {
+        entry.panel.hidePopup();
+      }
+    }
+    this._clearActiveHighlight();
+  }
+
+  resolveHostWindowForPopupFrame(frameWin) {
+    if (!frameWin || isDeadObject(frameWin)) return null;
+    const mapped = this._popupHostWindowByFrameWin.get(frameWin);
+    if (isWindowAlive(mapped)) return mapped;
+    for (const win of this._popupWindows) {
+      if (!isWindowAlive(win)) continue;
+      const entry = this._popupByWindow.get(win);
+      if (entry && !isDeadObject(entry.frame) && entry.frame.contentWindow === frameWin) {
+        this._popupHostWindowByFrameWin.set(frameWin, win);
+        return win;
+      }
+    }
+    for (const win of Zotero.getMainWindows?.() || []) {
+      if (!isWindowAlive(win)) continue;
+      const entry = this._popupByWindow.get(win);
+      if (entry && !isDeadObject(entry.frame) && entry.frame.contentWindow === frameWin) {
+        this._popupHostWindowByFrameWin.set(frameWin, win);
+        return win;
+      }
+    }
+    return null;
+  }
+
+  hidePopup(frameWin) {
+    const win = this.resolveHostWindowForPopupFrame(frameWin);
+    if (win) this.hidePopupForWindow(win);
+  }
+
+  resizePopup(frameWin, width, height) {
+    const win = this.resolveHostWindowForPopupFrame(frameWin);
+    if (!win) return;
+    const entry = this._popupByWindow.get(win);
+    if (!entry) return;
+    entry.width = width;
+    entry.height = height;
+    entry.frame.style.width = `${width}px`;
+    entry.frame.style.height = `${height}px`;
+  }
+
+  cleanupAll() {
+    for (const win of [...this._popupWindows]) {
+      this.removePopupForWindow(win);
+    }
+    for (const win of Zotero.getMainWindows?.() || []) {
+      this.removePopupForWindow(win);
+      win.document.getElementById(POPUP_PANEL_ID)?.remove();
+    }
+  }
+}

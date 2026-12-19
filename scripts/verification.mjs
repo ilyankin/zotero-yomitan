@@ -1,9 +1,25 @@
 import assert from "node:assert/strict";
-import {posix} from "node:path";
+import {readdirSync, readFileSync} from "node:fs";
+import {join, posix} from "node:path";
 import {parse as parseFluent, Visitor} from "@fluent/syntax";
 import {unzipSync} from "fflate";
 import {parse as parseHtml} from "parse5";
 import {SaxesParser} from "saxes";
+
+/** @param {string} [rootDir] */
+export function collectHostSources(rootDir = ".") {
+  /** @type {string[]} */
+  const files = [join(rootDir, "src", "bootstrap.js")];
+  for (const dir of ["host", "reader", "core"]) {
+    const full = join(rootDir, "src", dir);
+    for (const entry of readdirSync(full, {withFileTypes: true})) {
+      if (entry.isFile() && entry.name.endsWith(".js")) {
+        files.push(join(full, entry.name));
+      }
+    }
+  }
+  return files.sort().map((file) => readFileSync(file, "utf8"));
+}
 
 class Variables extends Visitor {
   names = new Set();
@@ -30,16 +46,16 @@ function messages(source, locale) {
   return result;
 }
 
-/** @param {(path:string)=>string} read @param {boolean} [release] */
-export function verifyAddon(read, release = false) {
+/** @param {(path:string)=>string} read @param {boolean} [release] @param {string[]} [hostSources] */
+export function verifyAddon(read, release = false, hostSources = collectHostSources()) {
   const manifest = JSON.parse(read("manifest.json"));
   const app = manifest.applications.zotero;
-  const bootstrap = read("bootstrap.js");
+  const hostCode = hostSources.join("\n");
   assert.equal(manifest.manifest_version, 2);
   assert.match(manifest.version, /^\d+(?:\.\d+){1,3}$/);
   assert.ok(
-    app.id && app.id === bootstrap.match(/const PLUGIN_ID = "([^"]+)"/)?.[1],
-    "Manifest ID differs from bootstrap.js",
+    app.id && app.id === hostCode.match(/(?:export )?const PLUGIN_ID = "([^"]+)"/)?.[1],
+    "Manifest ID differs from bootstrap host constants",
   );
   const url = new URL(app.update_url);
   assert(
@@ -76,8 +92,10 @@ export function verifyAddon(read, release = false) {
   const prefs = read("preferences.js");
   for (const [, id] of prefs.matchAll(/"(yomitan-prefs-[\w-]+-btn|yomitan-prefs-status)"/g))
     assert(ids.has(id), "Missing preference " + id);
-  for (const [, id] of (bootstrap + "\n" + prefs).matchAll(/(?:\.l10n\(|setAttributes\?\.\(statusEl,\s*)"([\w-]+)"/g))
+  for (const [, id] of (hostCode + "\n" + prefs).matchAll(/(?:\.l10n\(|setAttributes\?\.\(statusEl,\s*)"([\w-]+)"/g))
     assert(base.has(id), "Missing translation " + id);
+  for (const [, id] of hostCode.matchAll(/"(yomitan-[\w-]+)"\s*:/g))
+    assert(base.has(id), "Missing fallback translation " + id);
   return manifest;
 }
 
