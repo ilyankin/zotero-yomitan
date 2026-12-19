@@ -19,10 +19,11 @@
     "test:unit": "node --test tests/unit/*.test.mjs",
     "test:integration": "npm run build && node tests/zotero.mjs",
     "test": "npm run test:integration",
-    "check": "npm run lint && npm run lint:css && npm run format:check && npm run verify:addon && npm run test:unit && npm run verify:patches",
+    "check": "npm run lint && npm run lint:css && npm run format:check && npm run typecheck && npm run verify:addon && npm run test:unit && npm run verify:patches",
     "check:all": "npm run check && npm run test:integration",
     "verify:patches": "node scripts/verify-patches.mjs",
     "upstream:compare": "node scripts/verify-patches.mjs --latest",
+    "typecheck": "tsc --project tsconfig.scripts.json",
     "verify:addon": "node scripts/verify-addon.mjs",
     "verify:xpi": "node scripts/build.mjs --verify-xpi",
     "verify:release": "node scripts/build.mjs --release --verify-xpi"
@@ -30,6 +31,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@fluent/syntax": "^0.19.0",
+    "@types/node": "^24.19.5",
     "esbuild": "0.25.1",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
@@ -40,6 +42,7 @@
     "saxes": "^6.0.0",
     "stylelint": "^18.2.0",
     "stylelint-config-standard": "^41.1.0",
-    "stylelint-no-unsupported-browser-features": "^8.1.2"
+    "stylelint-no-unsupported-browser-features": "^8.1.2",
+    "typescript": "^7.1.2"
   }
 }
