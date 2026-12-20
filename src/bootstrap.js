@@ -13,6 +13,9 @@ import {
 import {YomitanHost} from "./host/host.js";
 import {getTopChromeWindow, isDeadObject, isWindowAlive} from "./host/platform.js";
 import {
+  clearReaderButtons,
+  getOpenReaders,
+  restoreReaderToolbar,
   getReaderHostWindow,
   getReaderRootWindow,
   getSelectionAnchorRect,
@@ -117,20 +120,25 @@ function registerReaderHooks() {
   addListener("renderToolbar", (event) => {
     const {reader, doc, append} = event;
     host.attachToReader(reader);
-    const btn = doc.createElement("button");
-    btn.className = "toolbar-button yomitan-toolbar-button";
-    btn.type = "button";
-    btn.title = host.l10n("yomitan-reader-toolbar-tooltip");
-    btn.style.cssText =
-      "display: inline-flex; align-items: center; justify-content: center; min-width: 28px; cursor: pointer;";
-    const img = doc.createElement("img");
-    img.src = CHROME_BASE + "images/yomitan-icon.svg";
-    img.alt = "Yomitan";
-    img.style.cssText = "width: 16px; height: 16px; display: block; pointer-events: none;";
-    btn.append(img);
-    btn.addEventListener("click", () => host?.openSettings());
-    append(btn);
+    append(createToolbarButton(doc));
   });
+  for (const reader of getOpenReaders()) restoreReaderToolbar(reader, createToolbarButton);
+}
+
+function createToolbarButton(doc) {
+  const btn = doc.createElement("button");
+  btn.className = "toolbar-button yomitan-toolbar-button";
+  btn.type = "button";
+  btn.title = host.l10n("yomitan-reader-toolbar-tooltip");
+  btn.style.cssText =
+    "display: inline-flex; align-items: center; justify-content: center; min-width: 28px; cursor: pointer;";
+  const img = doc.createElement("img");
+  img.src = CHROME_BASE + "images/yomitan-icon.svg";
+  img.alt = "Yomitan";
+  img.style.cssText = "width: 16px; height: 16px; display: block; pointer-events: none;";
+  btn.append(img);
+  btn.addEventListener("click", () => host?.openSettings());
+  return btn;
 }
 
 function registerToolsMenu() {
@@ -361,6 +369,7 @@ export function shutdown(_data, reason) {
     }
   }
 
+  for (const reader of getOpenReaders()) clearReaderButtons(reader);
   host?.closePluginTabs();
   host?.cleanupAll();
   for (const window of Zotero.getMainWindows?.() || []) onMainWindowUnload({window});

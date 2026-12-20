@@ -12,7 +12,7 @@ export function getOpenReaders(zotero = defaultZotero()) {
   return Array.isArray(readers) ? readers : [];
 }
 
-export function getReaderByTabID(tabId, zotero = defaultZotero()) {
+function getReaderByTabID(tabId, zotero = defaultZotero()) {
   if (!tabId) return null;
   return zotero?.Reader?.getByTabID?.(tabId) || null;
 }
@@ -257,4 +257,24 @@ export function registerReaderEventListener(type, handler, pluginId, zotero = de
 export function unregisterReaderEventListener(type, handler, zotero = defaultZotero()) {
   if (!zotero?.Reader?.unregisterEventListener) return;
   zotero.Reader.unregisterEventListener(type, handler);
+}
+
+// renderToolbar is synchronous and is not replayed when enabling a plugin in an existing reader.
+export function restoreReaderToolbar(reader, createButton) {
+  const doc = getReaderRootWindow(reader)?.document;
+  const slot = doc?.getElementById("appearance")?.parentElement?.querySelector(":scope > .custom-sections");
+  if (!slot || slot.querySelector(".yomitan-toolbar-button")) return;
+  const section = doc.createElement("div");
+  section.className = "section";
+  section.append(createButton(doc));
+  slot.append(section);
+}
+
+export function clearReaderButtons(reader) {
+  const doc = getReaderRootWindow(reader)?.document;
+  for (const button of doc?.querySelectorAll(".yomitan-toolbar-button, .yomitan-selection-lookup-button") || []) {
+    const section = button.parentElement;
+    button.remove();
+    if (section?.matches(".custom-sections > .section:empty")) section.remove();
+  }
 }

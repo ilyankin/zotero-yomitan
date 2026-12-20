@@ -159,6 +159,7 @@ export class ReaderBridge {
         const nuke = () => {
           if (nuked) return;
           nuked = true;
+          if (isWindowAlive(targetWin)) targetWin.removeEventListener("unload", nuke);
           try {
             this._readerHandleByWin.get(targetWin)?.cleanup?.();
           } catch {}
@@ -280,7 +281,9 @@ export class ReaderBridge {
           }, 250);
         }
       });
-      observer.observe(root, {childList: true, subtree: true});
+      // On re-enable Gecko can hide dictionary members across the existing reader's compartment.
+      const options = Components.utils.cloneInto({childList: true, subtree: true}, parentWin);
+      observer.observe(root, options);
       record.observers.push(observer);
     };
 

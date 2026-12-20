@@ -230,3 +230,44 @@ describe("reader-adapter", () => {
     assert.equal(registerReaderEventListener("renderToolbar", fn, "id", {}), false);
   });
 });
+
+describe("reader buttons after live enable", () => {
+  it("restores once and leaves other plugin sections intact", async () => {
+    const {JSDOM} = await import("jsdom");
+    const {restoreReaderToolbar, clearReaderButtons} = await import("../../src/reader/reader-adapter.js");
+    const {window} = new JSDOM(
+      '<div><div class="custom-sections"><div class="section"><button id="other"></button></div></div><button id="appearance"></button></div>',
+    );
+    const reader = {_iframeWindow: window};
+    const createButton = (doc) => {
+      const button = doc.createElement("button");
+      button.className = "yomitan-toolbar-button";
+      return button;
+    };
+    restoreReaderToolbar(reader, createButton);
+    restoreReaderToolbar(reader, createButton);
+    assert.equal(window.document.querySelectorAll(".yomitan-toolbar-button").length, 1);
+    clearReaderButtons(reader);
+    assert.equal(window.document.querySelectorAll(".section").length, 1);
+    assert(window.document.querySelector("#other"));
+    assert.equal(window.document.querySelector(".yomitan-toolbar-button"), null);
+    restoreReaderToolbar(null, createButton);
+    clearReaderButtons(null);
+    window.close();
+  });
+});
+
+it("releases the popup unload listener when disabling in a live window", async () => {
+  const {PopupManager} = await import("../../src/host/popup.js");
+  const manager = new PopupManager({});
+  const win = new EventTarget();
+  let calls = 0;
+  const onUnload = () => {
+    calls++;
+  };
+  win.addEventListener("unload", onUnload, {once: true});
+  manager._popupByWindow.set(win, {onUnload});
+  manager.removePopupForWindow(win);
+  win.dispatchEvent(new Event("unload"));
+  assert.equal(calls, 0);
+});

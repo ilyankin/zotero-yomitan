@@ -408,6 +408,7 @@ async function attachReaderWindow(bridge) {
   window.addEventListener("scroll", onScroll, true);
 
   function cleanup() {
+    window.removeEventListener("unload", cleanup);
     cancelAutoHideTimer();
     textScanner.setEnabled(false);
     highlight.destroy();

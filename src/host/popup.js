@@ -23,6 +23,7 @@ export class PopupManager {
     if (!win) return;
     const entry = this._popupByWindow.get(win);
     if (entry) {
+      if (isWindowAlive(win)) win.removeEventListener("unload", entry.onUnload);
       try {
         entry.frame?.contentWindow?.__yomitanPopup?.clear?.();
       } catch {}
@@ -46,6 +47,7 @@ export class PopupManager {
       return entry;
     }
 
+    if (entry) this.removePopupForWindow(hostWindow);
     const doc = hostWindow.document;
     doc.getElementById(POPUP_PANEL_ID)?.remove();
 
@@ -104,11 +106,12 @@ export class PopupManager {
       poll();
     });
 
-    entry = {panel, frame, readyPromise, width: 440, height: 340};
+    const onUnload = () => this.removePopupForWindow(hostWindow);
+    entry = {panel, frame, readyPromise, width: 440, height: 340, onUnload};
     this._popupByWindow.set(hostWindow, entry);
     this._popupWindows.add(hostWindow);
     // Clean up automatically if hostWindow is a detached reader window.
-    hostWindow.addEventListener("unload", () => this.removePopupForWindow(hostWindow), {once: true});
+    hostWindow.addEventListener("unload", onUnload, {once: true});
     await readyPromise;
     return entry;
   }
