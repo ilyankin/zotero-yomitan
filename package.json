@@ -38,7 +38,13 @@
     "verify:selectors": "node scripts/verify-package.mjs interface",
     "verify:accessibility": "node scripts/verify-package.mjs interface",
     "verify:licenses": "node scripts/verify-package.mjs licenses",
-    "verify:bundle": "node scripts/verify-package.mjs bundle"
+    "verify:bundle": "node scripts/verify-package.mjs bundle",
+    "test:visual": "npm run build && node tests/zotero.mjs --visual",
+    "verify:anki": "npm run test:integration",
+    "verify:upstream-parity": "npm run test:integration",
+    "verify:lifecycle": "npm run test:integration",
+    "verify:performance": "npm run test:integration",
+    "verify:storage": "node --test tests/unit/storage.test.mjs && npm run test:integration"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

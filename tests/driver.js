@@ -187,6 +187,24 @@ async function testEpub(mainWin, doc) {
     popupDoc.querySelector("#dictionary-entries .structured-content ruby") &&
     popupDoc.querySelector("#dictionary-entries canvas.gloss-image"),
   );
+  const rootStyle = popupWin.getComputedStyle(popupDoc.documentElement);
+  if (rootStyle.getPropertyValue("--yomitan-test-profile").trim() !== "applied")
+    throw new Error("Custom profile CSS was not applied");
+  const entry = popupDoc.querySelector('[data-dictionary="Test Dictionary"] .definition-item-inner');
+  const probe = popupDoc.createElement("div");
+  probe.hidden = true;
+  probe.className = "definition-item-inner";
+  popupDoc.body.append(probe);
+  try {
+    if (
+      !entry ||
+      popupWin.getComputedStyle(entry).getPropertyValue("--yomitan-test-dictionary").trim() !== "applied" ||
+      popupWin.getComputedStyle(probe).getPropertyValue("--yomitan-test-dictionary")
+    )
+      throw new Error("Dictionary CSS is missing or not scoped");
+  } finally {
+    probe.remove();
+  }
   const epubPopupState = popupWin.__yomitanPopup?.display?._history?.state || {};
   const epubDeepLink = String(epubPopupState.url || "");
   const epubDocTitle = String(epubPopupState.documentTitle || "");
@@ -347,6 +365,11 @@ async function testPdf(mainWin, doc) {
   const pdfDeepLink = String(pdfPopupState.url || "");
   const pdfDocTitle = String(pdfPopupState.documentTitle || "");
   const toolbarIconImg = reader._iframeWindow?.document?.querySelector(".yomitan-toolbar-button img");
+  const button = toolbarIconImg?.closest("button");
+  if (!button?.title || !toolbarIconImg.alt || button.tabIndex < 0)
+    throw new Error("Inaccessible reader toolbar button");
+  button.focus();
+  if (button.ownerDocument.activeElement !== button) throw new Error("Reader toolbar button cannot receive focus");
   const toolbarHasSvgIcon = Boolean(
     toolbarIconImg && /yomitan-icon\.svg$/.test(toolbarIconImg.getAttribute("src") || ""),
   );
@@ -355,7 +378,113 @@ async function testPdf(mainWin, doc) {
   return {pdfHoverTerm, pdfHighlightCount, pdfSelectionTerm, pdfDeepLink, pdfDocTitle, toolbarHasSvgIcon};
 }
 
+async function verifyTranslator(backend, win) {
+  const translator = backend._translator;
+  const results = [];
+  const start = win.performance.now();
+  for (const {name, func, mode, text, options} of corpus.tests) {
+    const params = ["Test Dictionary", corpus.optionsPresets, options];
+    if (func === "findKanji") {
+      const dictionaryEntries = await translator.findKanji(text, translatorOptions.createFindKanjiOptions(...params));
+      results.push({name, dictionaryEntries});
+    } else if (func === "findTerms") {
+      const {dictionaryEntries, originalTextLength} = await translator.findTerms(
+        mode,
+        text,
+        translatorOptions.createFindTermsOptions(...params),
+      );
+      results.push({name, dictionaryEntries, originalTextLength});
+    } else throw new Error("Unknown upstream case " + name);
+  }
+  const elapsed = win.performance.now() - start;
+  await IOUtils.writeJSON(PathUtils.join(EXPECTED_PROFILE, "translator.json"), results);
+  const sample = corpus.tests.find((item) => item.func === "findTerms");
+  const options = translatorOptions.createFindTermsOptions("Test Dictionary", corpus.optionsPresets, sample.options);
+  const latencies = [];
+  for (let i = 0; i < 40; i++) {
+    const before = win.performance.now();
+    await translator.findTerms(sample.mode, sample.text, options);
+    latencies.push(win.performance.now() - before);
+  }
+  latencies.sort((a, b) => a - b);
+  return {translatorMs: elapsed, warmLookupP95Ms: latencies[37]};
+}
+
+async function cyclePlugin(win) {
+  const {AddonManager} = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
+  const addon = await AddonManager.getAddonByID("yomitan@zotero.local");
+  const old = Zotero.Yomitan;
+  const readerDocs = Zotero.Reader._readers.map((r) => r._iframeWindow.document);
+  const contexts = old._contexts;
+  const popups = old._popupManager._popupWindows;
+  const records = old._readerBridge._attachedReaderRecords;
+  await addon.disable();
+  await waitFor(() => !Zotero.Yomitan, 5000, 50, "plugin shutdown");
+  // Zotero removes closed tab containers on a later event loop turn.
+  await waitFor(
+    () => !win.document.querySelector("#yomitan-settings-iframe, #yomitan-legal-iframe"),
+    5000,
+    50,
+    "plugin tabs removed",
+  );
+  const stale = win.document.querySelector(
+    "#yomitan-background-frame, #yomitan-popup-panel, #yomitan-settings-iframe, #yomitan-legal-iframe, #yomitan-settings-menu, #yomitan-lookup-menu",
+  );
+  if (stale || win.__yomitanOnTabSelect || win.__yomitanOnDeactivate || contexts.size || records.size || popups.size) {
+    throw new Error("Leaked plugin state on disable: " + (stale?.id || "listeners or contexts"));
+  }
+  if (readerDocs.some((doc) => doc.querySelector(".yomitan-toolbar-button, .yomitan-selection-lookup-button")))
+    throw new Error("Leaked reader button on disable");
+  await addon.enable();
+  await waitFor(
+    () => Zotero.Yomitan && Zotero.Yomitan !== old && Zotero.Yomitan._backendReady,
+    15000,
+    50,
+    "plugin re-enable",
+  );
+  if (win.document.querySelectorAll("#yomitan-background-frame").length !== 1 || !win.__yomitanOnDeactivate)
+    throw new Error("Invalid host registration after re-enable");
+  if (readerDocs.length) {
+    await waitFor(
+      () => Zotero.Yomitan._readerBridge._attachedReaderRecords.size >= readerDocs.length,
+      10000,
+      50,
+      "reattached readers",
+    );
+    await waitFor(
+      () => readerDocs.every((doc) => doc.querySelectorAll(".yomitan-toolbar-button").length === 1),
+      5000,
+      50,
+      "one toolbar button per reader",
+    );
+    readerDocs[0].querySelector(".yomitan-toolbar-button").click();
+    await waitFor(
+      () =>
+        win.document.getElementById("yomitan-settings-iframe")?.contentDocument?.documentElement?.dataset.loaded ===
+        "true",
+      12000,
+      50,
+      "settings reopened from restored toolbar",
+    );
+  }
+  return true;
+}
+
 async function exercise() {
+  for (const api of [
+    "Reader.registerEventListener",
+    "Reader.unregisterEventListener",
+    "Reader.open",
+    "Items.get",
+    "HTTP.request",
+    "Notifier.registerObserver",
+    "Notifier.unregisterObserver",
+    "getMainWindow",
+    "getMainWindows",
+  ]) {
+    if (typeof api.split(".").reduce((object, key) => object?.[key], Zotero) !== "function")
+      throw new Error("Unavailable API: Zotero." + api);
+  }
   const phase = (await IOUtils.readUTF8(PathUtils.join(EXPECTED_PROFILE, "phase.txt"))).trim();
   const mainWin = Zotero.getMainWindow();
   const doc = mainWin.document;
@@ -391,7 +520,33 @@ async function exercise() {
       80,
       "persisted lookup after restart",
     );
+    const timings = await verifyTranslator(backend, mainWin);
+    const frame = getPopupFrame(doc);
+    const contextCount = Zotero.Yomitan._contexts.size;
+    for (let i = 0; i < 12; i++) {
+      await Zotero.Yomitan.lookupTextInPopup(mainWin, i % 2 ? "打ち込んでいた。" : "内容", {
+        left: 100,
+        top: 100,
+        right: 160,
+        bottom: 130,
+      });
+    }
+    if (
+      frame !== getPopupFrame(doc) ||
+      Zotero.Yomitan._contexts.size !== contextCount ||
+      Zotero.Yomitan._popupManager._popupWindows.size !== 1
+    )
+      throw new Error("Popup contexts grew on repeated lookup");
+    const local = await Zotero.Yomitan.storageLocal.getAll();
+    const session = Zotero.Yomitan.storageSession.getAll();
+    const persistedSettings = local.testPersistence === "日本語" && !("testPersistence" in session);
+    const lifecycle = await cyclePlugin(mainWin);
+    const reloadedDictionaries = await Zotero.Yomitan._backend._dictionaryDatabase.getDictionaryInfo();
     await finish({
+      ...timings,
+      lifecycle,
+      persistedSettings,
+      reloadedTitles: reloadedDictionaries.map((d) => d.title),
       version: Zotero.version,
       pid: Services.appinfo.processID,
       persistedDictionaryCount: dicts.length,
@@ -457,6 +612,12 @@ async function exercise() {
   );
 
   const dictionaryCountInUi = settingsWin.document.querySelectorAll("#dictionary-list .dictionary-title").length;
+  await waitFor(
+    () => settingsWin.document.querySelector(".status-footer-container[hidden]:not(.hidden-animating)"),
+    5000,
+    50,
+    "import status clear",
+  );
   await screenshotWindow(doc, settingsWin, "settings.png");
 
   // Verify "Get recommended dictionaries..." loads and renders items for the selected language (ja & en).
@@ -601,6 +762,9 @@ async function exercise() {
   const settingsController = settingsWin.__yomitanSettings.settingsController;
   const fullOptions = JSON.parse(JSON.stringify(await settingsController.getOptionsFull()));
   const profileOpts = fullOptions.profiles[0].options;
+  profileOpts.general.customPopupCss = ":root { --yomitan-test-profile: applied; }";
+  const dictionary = profileOpts.dictionaries.find((d) => d.name === "Test Dictionary");
+  dictionary.styles = (dictionary.styles || "") + "\n.definition-item-inner { --yomitan-test-dictionary: applied; }";
   profileOpts.anki.enable = true;
   profileOpts.anki.server = `${MOCK_HTTP_BASE}/anki`;
   profileOpts.anki.apiKey = "secret-test-key";
@@ -855,7 +1019,11 @@ async function exercise() {
   imgTrans.setTransferData("image/png", imgStream);
   const decodedClipboardImage = Zotero.Yomitan._extractClipboardImageFromTransferable(imgTrans);
 
+  await Zotero.Yomitan.storageLocal.set({testPersistence: "日本語"});
+  Zotero.Yomitan.storageSession.set({testPersistence: true});
+  const readerLifecycle = await cyclePlugin(mainWin);
   await finish({
+    readerLifecycle,
     version: Zotero.version,
     pid: Services.appinfo.processID,
     settingsLoaded: true,

@@ -5,6 +5,9 @@ import {cp, mkdir, mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
 import http from "node:http";
 import {join, resolve} from "node:path";
 
+import {compareScreenshots} from "./visual.mjs";
+import {prepareCorpus, verifyParity} from "./parity.mjs";
+
 const zipBin = existsSync("/usr/bin/zip") ? "/usr/bin/zip" : "zip";
 
 function resolveZoteroBin() {
@@ -164,6 +167,7 @@ const mockStats = {
   dictDownloadHeaders: [],
 };
 const slowTimers = new Set();
+const contractErrors = [];
 
 function handleAnkiAction(action, params = {}) {
   if (action === "version") return 6;
@@ -213,7 +217,7 @@ function handleAnkiAction(action, params = {}) {
   if (action === "multi") {
     return (params.actions || []).map((sub) => handleAnkiAction(sub.action, sub.params || {}));
   }
-  return null;
+  throw new Error("Unexpected AnkiConnect action: " + action);
 }
 
 const mockServer = http.createServer((req, res) => {
@@ -243,12 +247,19 @@ const mockServer = http.createServer((req, res) => {
     req.on("end", () => {
       try {
         const payload = JSON.parse(raw);
+        assert.equal(payload.version, 2, "Expected upstream AnkiConnect protocol version 2");
+        assert.equal(typeof payload.action, "string");
+        assert(
+          payload.params && typeof payload.params === "object" && !Array.isArray(payload.params),
+          "Expected Anki parameters",
+        );
         mockStats.ankiActions.push(payload.action);
         mockStats.ankiKeys.push(payload.key ?? null);
         const reply = handleAnkiAction(payload.action, payload.params || {});
         res.writeHead(200, {"Content-Type": "application/json"});
         res.end(JSON.stringify(reply));
-      } catch {
+      } catch (error) {
+        contractErrors.push(error.message);
         res.writeHead(400, {"Content-Type": "application/json"});
         res.end(JSON.stringify({error: "bad json"}));
       }
@@ -380,6 +391,8 @@ await writeFile(
     `const FIXTURE_PDF = ${JSON.stringify(pdfPath)};`,
     `const FIXTURE_EPUB = ${JSON.stringify(epubPath)};`,
     `const MOCK_HTTP_BASE = ${JSON.stringify(mockHttpBase)};`,
+    "const structuredClone = (value) => Zotero.getMainWindow().structuredClone(value);",
+    await prepareCorpus(),
     driverCode,
   ].join("\n"),
 );
@@ -388,6 +401,7 @@ execFileSync(zipBin, ["-q", join(extensions, "driver@zotero.local.xpi"), "bootst
 });
 
 const prefs = {
+  "ui.systemUsesDarkTheme": 1,
   "extensions.zotero.useDataDir": true,
   "extensions.zotero.dataDir": data,
   "extensions.zotero.sync.autoSync": false,
@@ -431,7 +445,7 @@ async function launch(phase) {
     for (const line of text.split("\n")) {
       if (line.includes("Getting contents of ")) continue;
       if (
-        /yomitan|driver@zotero|bootstrap\.js|JavaScript error|uncaught|extension.*(error|invalid)|MenuManager|PreferencePanes/i.test(
+        /TypeError|ReferenceError|NS_ERROR|dead object|not defined|yomitan|driver@zotero|bootstrap\.js|JavaScript error|uncaught|extension.*(error|invalid)|MenuManager|PreferencePanes/i.test(
           line,
         ) &&
         !/https?:|authorization|proxy|token/i.test(line)
@@ -457,7 +471,7 @@ async function launch(phase) {
 
   try {
     const result = JSON.parse(await readFile(resultFile, "utf8"));
-    console.log(`[${phase}]`, result);
+    console.log(`[${phase}] Zotero ${result.version ?? "driver failure"}`);
     if (result.error) {
       console.error(logs.slice(-30).join("\n"));
       throw new Error(`Driver error in ${phase}: ${result.error}`);
@@ -491,6 +505,7 @@ try {
   assert.ok(!/\bon(load|command|click)=/i.test(prefsXhtml), "Expected zero inline event handlers in preferences.xhtml");
 
   const first = await launch("first");
+  assert.equal(first.readerLifecycle, true);
   assert.equal(first.settingsLoaded, true);
   assert.ok(/Yomitan/i.test(first.toolsMenuLabel), `Expected localized Tools menu label, got: ${first.toolsMenuLabel}`);
   assert.equal(first.prefPaneRegistered, true, "Expected Yomitan PreferencePane to be registered");
@@ -504,6 +519,7 @@ try {
   assert.deepEqual(first.ankiDecks, ["Default", "Japanese"]);
   assert.equal(first.ankiNoteId, 987654321);
   assert.equal(first.ankiRedirectStatus, 302, "Expected AnkiConnect 302 redirect to be blocked");
+  assert.deepEqual(contractErrors, []);
   assert.equal(mockStats.optionsCount, 0, "Expected zero CORS OPTIONS preflights");
   assert.ok(
     mockStats.ankiActions.includes("version") &&
@@ -719,6 +735,13 @@ try {
 
   const second = await launch("second");
   assert.notEqual(first.pid, second.pid);
+  assert.equal(second.persistedSettings, true);
+  assert.equal(second.lifecycle, true);
+  assert.deepEqual(second.reloadedTitles, ["Test Dictionary"]);
+  await verifyParity(JSON.parse(await readFile(join(profile, "translator.json"), "utf8")));
+  console.log("Translator corpus (ms)", second.translatorMs, "warm p95 (ms)", second.warmLookupP95Ms);
+  assert(second.warmLookupP95Ms >= 0 && second.warmLookupP95Ms < 100, "Warm lookup p95 exceeded 100ms");
+  assert(second.translatorMs > 0 && second.translatorMs < 5000, "Upstream translator corpus exceeded 5s");
   assert.equal(second.persistedDictionaryCount, 1);
   assert.equal(second.persistedLookupTerm, "打ち込む");
 
@@ -730,6 +753,7 @@ try {
     await cp(join(profile, "popup-structured.png"), "dist/popup-structured.png");
   }
   await writeFile("dist/test-results.json", JSON.stringify({first, second}, null, 2) + "\n");
+  if (process.argv.includes("--visual")) await compareScreenshots(first.version, profile);
   testPassed = true;
   console.log("ALL MVP CHECKS PASSED");
 } finally {
