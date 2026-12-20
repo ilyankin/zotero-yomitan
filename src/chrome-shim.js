@@ -81,6 +81,10 @@ function filterStorageKeys(store, keys) {
   return {};
 }
 
+function reportStorageCallbackError(error) {
+  console.error("[Yomitan] Storage callback failed", error);
+}
+
 function createStorageArea(area) {
   return {
     get(keys, cb) {
@@ -89,7 +93,7 @@ function createStorageArea(area) {
         () => ({}),
       );
       if (typeof cb === "function") {
-        promise.then((res) => cb(res));
+        promise.then((res) => cb(res)).catch(reportStorageCallbackError);
       }
       return promise;
     },
@@ -99,7 +103,7 @@ function createStorageArea(area) {
         () => undefined,
       );
       if (typeof cb === "function") {
-        promise.then(() => cb());
+        promise.then(() => cb()).catch(reportStorageCallbackError);
       }
       return promise;
     },
@@ -110,7 +114,7 @@ function createStorageArea(area) {
         () => undefined,
       );
       if (typeof cb === "function") {
-        promise.then(() => cb());
+        promise.then(() => cb()).catch(reportStorageCallbackError);
       }
       return promise;
     },
@@ -120,7 +124,7 @@ function createStorageArea(area) {
         () => undefined,
       );
       if (typeof cb === "function") {
-        promise.then(() => cb());
+        promise.then(() => cb()).catch(reportStorageCallbackError);
       }
       return promise;
     },
@@ -494,7 +498,7 @@ async function drawMediaDirectly(api, requests) {
   }
 }
 
-export function createHybridCrossFrame(tabId, frameId, onInvoke) {
+function createHybridCrossFrame(tabId, frameId, onInvoke) {
   const handlers = new Map();
   return {
     tabId,

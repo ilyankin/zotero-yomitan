@@ -1,3 +1,6 @@
+import promise from "eslint-plugin-promise";
+import unicorn from "eslint-plugin-unicorn";
+import tseslint from "typescript-eslint";
 import js from "@eslint/js";
 import eslintConfigPrettier from "eslint-config-prettier";
 import globals from "globals";
@@ -34,11 +37,34 @@ export default [
     ignores: [".build/**", "dist/**", "references/**", "node_modules/**"],
   },
   js.configs.recommended,
+  {files: ["*.cjs"], languageOptions: {sourceType: "commonjs", globals: globals.node}},
   {
-    rules: sharedRules,
+    plugins: {promise, unicorn},
+    rules: {
+      ...sharedRules,
+      "promise/no-return-wrap": "error",
+      "promise/no-new-statics": "error",
+      "promise/no-multiple-resolved": "error",
+      "unicorn/no-await-in-promise-methods": "error",
+      "unicorn/no-invalid-fetch-options": "error",
+      "unicorn/no-useless-promise-resolve-reject": "error",
+    },
   },
   {
-    files: ["scripts/**/*.mjs", "tests/zotero.mjs", "tests/unit/**/*.mjs", "*.config.mjs"],
+    files: ["scripts/*.mjs", "src/**/*.js", "addon/*.js"],
+    languageOptions: {
+      parser: tseslint.parser,
+      parserOptions: {project: "./tsconfig.lint.json", tsconfigRootDir: import.meta.dirname},
+    },
+    plugins: {"@typescript-eslint": tseslint.plugin},
+    rules: {
+      "@typescript-eslint/no-floating-promises": "error",
+      "@typescript-eslint/no-misused-promises": "error",
+      "@typescript-eslint/await-thenable": "error",
+    },
+  },
+  {
+    files: ["scripts/**/*.mjs", "tests/*.mjs", "tests/unit/**/*.mjs", "*.config.mjs"],
     languageOptions: {
       ecmaVersion: 2025,
       sourceType: "module",
@@ -92,6 +118,8 @@ export default [
       sourceType: "script",
       globals: {
         ...zoteroPrivilegedGlobals,
+        corpus: "readonly",
+        translatorOptions: "readonly",
         EXPECTED_DATA: "readonly",
         EXPECTED_PROFILE: "readonly",
         FIXTURE_DICT_ZIP: "readonly",
