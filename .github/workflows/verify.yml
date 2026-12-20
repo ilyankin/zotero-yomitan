@@ -21,7 +21,7 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm run check
-      - run: npm run build
-      - run: npm run verify:xpi
+      - run: npm run verify:reproducible
+      - run: npm run test:mutation
       - if: github.event_name == 'workflow_dispatch'
         run: npm run upstream:compare

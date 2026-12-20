@@ -1,10 +1,10 @@
 import {DEFAULT_MAX_HTTP_RESPONSE_BYTES} from "../core/http-policy.js";
 import {uint8ArrayToBase64} from "../core/text-normalization.js";
 
-export const CLIPBOARD_IMAGE_FLAVORS = ["image/png", "image/jpeg", "image/webp", "image/gif"];
-export const CLIPBOARD_TEXT_FLAVORS = ["text/unicode", "text/plain"];
+const CLIPBOARD_IMAGE_FLAVORS = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+const CLIPBOARD_TEXT_FLAVORS = ["text/unicode", "text/plain"];
 
-export function readInputStreamBytes(stream, maxBytes = DEFAULT_MAX_HTTP_RESPONSE_BYTES) {
+function readInputStreamBytes(stream, maxBytes = DEFAULT_MAX_HTTP_RESPONSE_BYTES) {
   const bis = Components.classes["@mozilla.org/binaryinputstream;1"].createInstance(
     Components.interfaces.nsIBinaryInputStream,
   );

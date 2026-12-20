@@ -1,0 +1,10 @@
+{
+  "entry": [
+    "src/{background,bootstrap,popup,settings,dictionary-worker,reader-scanner,template-renderer}.js",
+    "tests/driver.js",
+    "addon/preferences.js",
+    "tests/unit/*.test.mjs"
+  ],
+  "project": ["src/**/*.js", "addon/**/*.js", "tests/**/*.{js,mjs}", "scripts/**/*.mjs", "*.config.mjs"],
+  "ignoreDependencies": ["yomitan/*"]
+}

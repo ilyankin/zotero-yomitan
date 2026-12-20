@@ -9,12 +9,21 @@ Run these commands from the plugin root. Last tested on 2026-12-22 with Node 26.
 Check `node --version` against [package.json](package.json). Install Git and the `zip` CLI. The first build downloads Yomitan and its locked dependencies. For integration tests, install Zotero and set `ZOTERO_BIN` if the executable is outside the default macOS location and your PATH.
 
 1. Run `npm ci --ignore-scripts` to install the locked development tools.
-2. Run `npm run check`. It checks formatting, JS and CSS lint, types in `scripts/`, the manifest, localizations, preferences, unit tests and the [reviewed patch](patches/yomitan.patch). The last line identifies the verified Yomitan commit. Run `npm run test:coverage` to verify unit test coverage thresholds for extracted pure modules, the reader adapter, storage, and package verification.
-3. Run `npm run build`. It checks the patched modules in the esbuild outputs, validates local resources and compares the archive with the build output before writing `dist/zotero-yomitan.xpi`.
-4. Run `npm run verify:xpi` to compare an existing XPI with a fresh build without replacing it. A mismatch names the first missing, changed or extra file.
-5. Run `npm test` for two headless Zotero launches in a temporary profile. Look for `ALL MVP CHECKS PASSED`. Use `npm run check:all` to run the checks and integration tests together.
+2. Run `npm run check`. It checks formatting, JS, CSS, Markdown, workflows, module dependencies, types in `scripts/`, private Reader API use, the manifest, translations, unit coverage and the [reviewed patch](patches/yomitan.patch). The last line identifies the verified Yomitan commit.
+3. Run `npm run build` to write `dist/zotero-yomitan.xpi`. Run `npm run verify:xpi` to compare an existing XPI with a fresh build, including ZIP metadata. Use `npm run verify:reproducible` to do both in sequence.
+4. Run `npm test` for two headless launches in an isolated profile with synthetic documents and a local AnkiConnect mock. Look for `ALL MVP CHECKS PASSED`. A failed run prints the path to the retained test profile.
+5. Run `npm run check:all` before merging. It combines the static checks, reproducible build, Zotero tests and mutation tests. CI runs the checks that work without an installed Zotero.
 
 Before publishing, run `npm run verify:release`. The development update URL under `.invalid` intentionally fails this check. Set the real HTTPS update URL in [the manifest](addon/manifest.json), rebuild and verify again.
+
+### Investigate a failed check
+
+- **Reader and settings** — Run `npm run verify:zotero-api` for private Reader fields and `npm run verify:locales` for Fluent and preference bindings. Keep version-specific access in [the Reader adapter](src/reader/reader-adapter.js). The integration test checks actual API availability and disables and re-enables the plugin with readers open.
+- **Styles and markup** — After building, run `npm run verify:css`. The aliases `verify:selectors` and `verify:accessibility` run the same interface checks on the XPI and local inline styles. Inspect the reported selector against the settings page and modal templates. Review new Gecko warnings against [the existing exceptions](scripts/interface.mjs). Static axe checks cover page metadata, ARIA and tab order. The live test checks toolbar focus and custom styles.
+- **Archive** — Run `npm run verify:bundle` or `npm run verify:licenses` on the current XPI. Compare size changes with [the bundle limits](scripts/package-quality.mjs) and package notices with the pinned Yomitan installation.
+- **Zotero** — Run the integration suite once for `verify:anki`, `verify:lifecycle`, `verify:upstream-parity` and `verify:performance`. Each alias runs the shared scenario. `verify:storage` also runs isolated storage tests. The [translator comparison](tests/parity.mjs) uses the pinned upstream inputs, options and expected results. It accounts for the fixture title, a constant database key offset and the real GIF dimensions. Inspect `dist/test-results.json` for timings on the small fixture.
+- **Visual changes** — Run `npm run test:visual` on macOS with Zotero 10.0.11. Compare [the dark-theme references](tests/visual/darwin-10.0.11) with the screenshots in `dist/`. A pixel difference above 0.1% writes expected, actual and difference images under `dist/visual/`. Review changes before replacing a reference. Other environments need their own references.
+- **Test strength** — Run `npm run test:coverage` for the modules listed in [package.json](package.json). Run `npm run test:mutation` to inspect surviving mutations in text normalization and byte encoding at `dist/mutation/index.html`.
 
 ## Review the Yomitan patch
 

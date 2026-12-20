@@ -16,7 +16,7 @@ export const FORBIDDEN_REQUEST_HEADERS = new Set([
 ]);
 
 export const DEFAULT_MAX_HTTP_RESPONSE_BYTES = 25 * 1024 * 1024;
-export const WIKIMEDIA_USER_AGENT_HOST_RE = /(^|\.)(wikimedia|wiktionary|wikipedia|lingualibre)\.org$/i;
+const WIKIMEDIA_USER_AGENT_HOST_RE = /(^|\.)(wikimedia|wiktionary|wikipedia|lingualibre)\.org$/i;
 export const DEFAULT_HOMEPAGE_URL = "https://github.com/yomidevs/yomitan";
 
 export function isLoopbackHost(hostname) {
