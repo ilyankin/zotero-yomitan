@@ -7,7 +7,7 @@ import {parse as parseHtml} from "parse5";
 import {SaxesParser} from "saxes";
 
 /** @param {string} [rootDir] */
-export function collectHostSources(rootDir = ".") {
+function collectHostSources(rootDir = ".") {
   /** @type {string[]} */
   const files = [join(rootDir, "src", "bootstrap.js")];
   for (const dir of ["host", "reader", "core"]) {
@@ -63,7 +63,12 @@ export function verifyAddon(read, release = false, hostSources = collectHostSour
     "Invalid update_url for this build",
   );
   const base = messages(read("locale/en-US/yomitan.ftl"), "en-US");
-  for (const locale of ["ru", "ru-RU"]) {
+  const locales = readdirSync("addon/locale", {withFileTypes: true})
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+  for (const locale of ["ru", "ru-RU"]) assert(locales.includes(locale), "Missing locale " + locale);
+  for (const locale of locales) {
+    if (locale === "en-US") continue;
     const translated = messages(read(`locale/${locale}/yomitan.ftl`), locale);
     for (const [key, value] of base)
       assert.deepEqual(translated.get(key), value, `${locale}: translation mismatch for ${key}`);

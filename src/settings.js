@@ -1,3 +1,4 @@
+import {hideBrowserOnlySettings} from "./settings-visibility.js";
 import {DocumentFocusController} from "yomitan/js/dom/document-focus-controller.js";
 import {querySelectorNotNull} from "yomitan/js/dom/query-selector.js";
 import {ExtensionContentController} from "yomitan/js/pages/common/extension-content-controller.js";
@@ -29,63 +30,6 @@ import {createHybridApplication, resolveHost} from "./chrome-shim.js";
 async function setupGenericSettingController(controller) {
   await controller.prepare();
   await controller.refresh();
-}
-
-function hideBrowserOnlySettings(doc) {
-  const hide = (el) => el?.classList?.add("zotero-hidden");
-
-  // Entire browser-only sections: Search Window, Accessibility, Security
-  for (const id of ["window", "accessibility", "security"]) {
-    const heading = doc.getElementById(id)?.closest(".heading-container");
-    hide(heading);
-    const group = heading?.nextElementSibling;
-    if (group?.classList.contains("settings-group")) hide(group);
-  }
-
-  // Clipboard wraps .heading-container inside an outer <div>
-  const clipboardWrapper = doc.getElementById("clipboard")?.closest(".heading-container")?.parentElement;
-  if (clipboardWrapper?.tagName === "DIV") {
-    hide(clipboardWrapper);
-    const group = clipboardWrapper.nextElementSibling;
-    if (group?.classList.contains("settings-group")) hide(group);
-  }
-
-  // Browser shortcuts description item under Shortcuts
-  const shortcutsHeading = doc.getElementById("shortcuts")?.closest(".heading-container");
-  const shortcutsGroup = shortcutsHeading?.nextElementSibling;
-  if (shortcutsGroup?.classList.contains("settings-group")) {
-    hide(shortcutsGroup.querySelector(":scope > .settings-item:first-child"));
-  }
-
-  // Individual browser-only settings rows and modal items
-  const closestTargets = [
-    ['[data-permissions-setting="general.enableYomitanApi"]', ".settings-item"],
-    ['[data-permissions-setting="parsing.enableMecabParser"]', ".settings-item"],
-    ['[data-setting="general.showGuide"]', ".settings-item"],
-    ["#storage-refresh", ".settings-item"],
-    ["#storage-persistent-checkbox", ".settings-item"],
-    ['[data-setting="scanning.normalizeCssZoom"]', ".settings-item"],
-    ['[data-setting="scanning.enableOnSearchPage"]', ".settings-item"],
-    ["#nested-popups-enabled", ".settings-item"],
-    ['[data-setting="general.showIframePopupsInRootFrame"]', ".settings-item"],
-    ['[data-setting="general.popupOuterTheme"]', ".settings-item-group-item"],
-    ['[data-setting="general.popupScaleRelativeToPageZoom"]', ".settings-item-children-group"],
-    ['[data-setting$=".onSearchPages"]', ".input-prevention-option-list-item"],
-    ['[data-setting$=".onSearchQuery"]', ".input-prevention-option-list-item"],
-    ['[data-setting^="scanning.preventBackForward"]', ".input-prevention-option-list"],
-  ];
-  for (const [descendantSelector, ancestorSelector] of closestTargets) {
-    for (const node of doc.querySelectorAll(descendantSelector)) {
-      hide(node.closest(ancestorSelector));
-    }
-  }
-
-  // Custom popup outer CSS header directly preceding #custom-popup-outer-css
-  const outerCss = doc.getElementById("custom-popup-outer-css");
-  const outerCssHeader = outerCss?.previousElementSibling;
-  if (outerCssHeader?.classList.contains("custom-popup-css-header")) {
-    hide(outerCssHeader);
-  }
 }
 
 async function init() {

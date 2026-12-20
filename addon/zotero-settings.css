@@ -12,17 +12,15 @@
 /* Unbundled preview sidebar and its mobile FAB toggle */
 .content-right,
 .preview-sidebar,
-.popup-preview-outer,
 .fab-container-item-popup-preview,
 
-/* Browser permissions, keyboard shortcuts, and webpage-only popup CSS */
-#recommended-permissions-notice,
-[data-modal-action="show,permissions"],
+/* Browser keyboard shortcuts, and webpage-only popup CSS */
 [data-modal-action="show,extension-keyboard-shortcuts"],
 #custom-popup-outer-css,
 
 /* Browser-only sections and rows tagged by hideBrowserOnlySettings() */
 .zotero-hidden {
+  /* stylelint-disable-next-line declaration-no-important -- Keep browser-only controls hidden when Yomitan toggles display. */
   display: none !important;
 }
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import {execFileSync} from "node:child_process";
-import {existsSync, readFileSync} from "node:fs";
+import {makeArchive, verifyApi, verifyLicenses, verifySize} from "./package-quality.mjs";
+import {verifyInterface} from "./interface.mjs";
+import {readFileSync} from "node:fs";
 import {cp, mkdir, mkdtemp, rm, readFile, readdir, writeFile} from "node:fs/promises";
 import {join, relative, resolve, sep} from "node:path";
 import {build} from "esbuild";
@@ -23,6 +24,7 @@ const stage = await mkdtemp(resolve(".build/package-"));
 try {
   await cp("addon", stage, {recursive: true});
   await cp("LICENSE", join(stage, "LICENSE"));
+  await cp(join(vendor, "node_modules/kanji-processor/LICENSE"), join(stage, "licenses/kanji-processor.txt"));
   await writeFile(join(stage, "UPSTREAM"), `${upstream}/tree/${revision}\n`);
   for (const name of [
     "css",
@@ -126,16 +128,20 @@ try {
   ])
     assert(expected.has(file), "Missing package file: " + file);
   verifyResources(expected);
+  verifyApi();
+  verifySize(expected);
+  verifyLicenses(expected, vendor);
+  await verifyInterface(expected);
   const output = "dist/zotero-yomitan.xpi";
   if (process.argv.includes("--verify-xpi")) {
-    verifyArchive(await readFile(output), expected);
+    const actual = await readFile(output);
+    verifyArchive(actual, expected);
+    assert(actual.equals(makeArchive(expected)), "XPI bytes differ from canonical build");
   } else {
-    const zipBin = existsSync("/usr/bin/zip") ? "/usr/bin/zip" : "zip";
-    const archive = join(stage, "package.xpi");
-    execFileSync(zipBin, ["-q", "-r", archive, "."], {cwd: stage});
+    const archive = makeArchive(expected);
+    verifyArchive(archive, expected);
     await mkdir("dist", {recursive: true});
-    verifyArchive(await readFile(archive), expected);
-    await cp(archive, output);
+    await writeFile(output, archive);
   }
   console.log(`Verified ${expected.size} files in ${output}`);
 } finally {

@@ -30,7 +30,15 @@
     "verify:release": "node scripts/build.mjs --release --verify-xpi",
     "lint:docs": "markdownlint-cli2 \"**/*.md\"",
     "lint:actions": "actionlint .github/workflows/*.yml",
-    "test:mutation": "stryker run"
+    "test:mutation": "stryker run",
+    "verify:zotero-api": "node scripts/verify-api.mjs",
+    "verify:locales": "npm run verify:addon",
+    "verify:reproducible": "npm run build && npm run verify:xpi",
+    "verify:css": "node scripts/verify-package.mjs interface",
+    "verify:selectors": "node scripts/verify-package.mjs interface",
+    "verify:accessibility": "node scripts/verify-package.mjs interface",
+    "verify:licenses": "node scripts/verify-package.mjs licenses",
+    "verify:bundle": "node scripts/verify-package.mjs bundle"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
