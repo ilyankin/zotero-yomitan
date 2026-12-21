@@ -9,7 +9,7 @@ Run these commands from the plugin root. Last tested on 2026-12-22 with Node 26.
 Check `node --version` against [package.json](package.json). Install Git and the `zip` CLI. The first build downloads Yomitan and its locked dependencies. For integration tests, install Zotero and set `ZOTERO_BIN` if the executable is outside the default macOS location and your PATH.
 
 1. Run `npm ci --ignore-scripts` to install the locked development tools.
-2. Run `npm run check`. It checks formatting, JS, CSS, Markdown, workflows, module dependencies, types in `scripts/`, private Reader API use, the manifest, translations, unit coverage and the [reviewed patch](patches/yomitan.patch). The last line identifies the verified Yomitan commit.
+2. Run `npm run check`. It checks formatting, JS, CSS, Markdown, workflows, module dependencies, types in `scripts/`, `src/` and `addon/`, private Reader API use, the manifest, translations, unit coverage and the [reviewed patch](patches/yomitan.patch). The last line identifies the verified Yomitan commit.
 3. Run `npm run build` to write `dist/zotero-yomitan.xpi`. Run `npm run verify:xpi` to compare an existing XPI with a fresh build, including ZIP metadata. Use `npm run verify:reproducible` to do both in sequence.
 4. Run `npm test` for two headless launches in an isolated profile with synthetic documents and a local AnkiConnect mock. Look for `ALL MVP CHECKS PASSED`. A failed run prints the path to the retained test profile.
 5. Run `npm run check:all` before merging. It combines the static checks, reproducible build, Zotero tests and mutation tests. CI runs the checks that work without an installed Zotero.

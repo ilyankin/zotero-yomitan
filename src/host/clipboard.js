@@ -4,11 +4,13 @@ import {uint8ArrayToBase64} from "../core/text-normalization.js";
 const CLIPBOARD_IMAGE_FLAVORS = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 const CLIPBOARD_TEXT_FLAVORS = ["text/unicode", "text/plain"];
 
+/** @param {nsIInputStream} stream @param {number} [maxBytes] */
 function readInputStreamBytes(stream, maxBytes = DEFAULT_MAX_HTTP_RESPONSE_BYTES) {
   const bis = Components.classes["@mozilla.org/binaryinputstream;1"].createInstance(
     Components.interfaces.nsIBinaryInputStream,
   );
   bis.setInputStream(stream);
+  /** @type {number[][]} */
   const chunks = [];
   let total = 0;
   try {
@@ -37,8 +39,11 @@ function readInputStreamBytes(stream, maxBytes = DEFAULT_MAX_HTTP_RESPONSE_BYTES
   return out;
 }
 
+/** @param {nsITransferable} trans */
 export function extractTextFromTransferable(trans) {
+  /** @type {{value?: string}} */
   const flavorObj = {};
+  /** @type {{value?: nsISupports}} */
   const dataObj = {};
   try {
     trans.getAnyTransferData(flavorObj, dataObj);
@@ -47,18 +52,21 @@ export function extractTextFromTransferable(trans) {
   }
   if (!dataObj.value) return "";
   try {
-    return String(dataObj.value.QueryInterface(Components.interfaces.nsISupportsString).data || "");
+    return String(dataObj.value.QueryInterface?.(Components.interfaces.nsISupportsString).data || "");
   } catch {
     try {
-      return String(dataObj.value.QueryInterface(Components.interfaces.nsISupportsCString).data || "");
+      return String(dataObj.value.QueryInterface?.(Components.interfaces.nsISupportsCString).data || "");
     } catch {
       return "";
     }
   }
 }
 
+/** @param {nsITransferable} trans */
 export function extractImageDataUrlFromTransferable(trans) {
+  /** @type {{value?: string}} */
   const flavorObj = {};
+  /** @type {{value?: nsISupports}} */
   const dataObj = {};
   try {
     trans.getAnyTransferData(flavorObj, dataObj);
@@ -72,10 +80,11 @@ export function extractImageDataUrlFromTransferable(trans) {
   let stream;
   let effectiveMime = mime;
   try {
-    stream = raw.QueryInterface(Components.interfaces.nsIInputStream);
+    stream = raw.QueryInterface?.(Components.interfaces.nsIInputStream);
   } catch {
     try {
-      const img = raw.QueryInterface(Components.interfaces.imgIContainer);
+      const img = raw.QueryInterface?.(Components.interfaces.imgIContainer);
+      if (!img) return null;
       const imgTools = Components.classes["@mozilla.org/image/tools;1"].getService(Components.interfaces.imgITools);
       stream = imgTools.encodeImage(img, "image/png");
       effectiveMime = "image/png";

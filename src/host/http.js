@@ -6,6 +6,13 @@ import {
   sanitizeRequestHeaders,
 } from "../core/http-policy.js";
 
+/**
+ * @param {string} method
+ * @param {string} url
+ * @param {import("../../types/runtime.js").HttpRequestOptions} options
+ * @param {{resolveUserAgent: (mode: string, targetUrl: string) => string | null}} deps
+ * @returns {Promise<import("../../types/runtime.js").HttpResponse>}
+ */
 export async function performHttpRequest(method, url, options = {}, {resolveUserAgent}) {
   const normalizedMethod = String(method || "GET")
     .trim()
@@ -26,6 +33,7 @@ export async function performHttpRequest(method, url, options = {}, {resolveUser
 
   const {headers: cleanHeaders, customOrigin} = sanitizeRequestHeaders(options.headers, options.origin);
 
+  /** @type {string | Uint8Array | undefined} */
   let normalizedBody;
   if (options.body !== null && typeof options.body !== "undefined") {
     const bodyTag = Object.prototype.toString.call(options.body);
@@ -37,7 +45,7 @@ export async function performHttpRequest(method, url, options = {}, {resolveUser
         cleanHeaders["Content-Type"] = "application/x-www-form-urlencoded; charset=UTF-8";
       }
     } else if (bodyTag === "[object ArrayBuffer]") {
-      normalizedBody = new Uint8Array(options.body).slice();
+      normalizedBody = new Uint8Array(/** @type {ArrayBuffer} */ (options.body)).slice();
     } else if (ArrayBuffer.isView(options.body)) {
       normalizedBody = new Uint8Array(options.body.buffer, options.body.byteOffset, options.body.byteLength).slice();
     } else {
@@ -78,10 +86,14 @@ export async function performHttpRequest(method, url, options = {}, {resolveUser
   }
   const onProgress = typeof options.onProgress === "function" ? options.onProgress : null;
 
+  /** @type {(() => void) | null} */
   let cancelFn = null;
+  /** @type {Error | null} */
   let sizeExceededError = null;
+  /** @type {Error | null} */
   let redirectBlockedError = null;
   let inactivityTimedOut = false;
+  /** @type {nsITimer | null} */
   let inactivityTimer = null;
   const clearInactivityTimer = () => {
     if (inactivityTimer !== null) {
@@ -101,6 +113,7 @@ export async function performHttpRequest(method, url, options = {}, {resolveUser
     signal.addEventListener("abort", onAbort, {once: true});
   }
 
+  /** @type {Record<string, unknown>} */
   const requestOptions = {
     headers: cleanHeaders,
     body: normalizedBody,
@@ -115,14 +128,15 @@ export async function performHttpRequest(method, url, options = {}, {resolveUser
     successCodes: false,
     errorDelayMax: 0,
     noRetryOnThrottle: true,
+    /** @param {XMLHttpRequest & {channel?: nsIChannel}} xmlhttp */
     requestObserver: (xmlhttp) => {
       try {
         if (anon && xmlhttp.channel) {
-          xmlhttp.channel.loadFlags |= Components.interfaces.nsIRequest.LOAD_ANONYMOUS;
+          xmlhttp.channel.loadFlags |= Components.interfaces.nsIRequest.LOAD_ANONYMOUS ?? 16384;
         }
         if (customOrigin && xmlhttp.channel) {
-          const httpChannel = xmlhttp.channel.QueryInterface(Components.interfaces.nsIHttpChannel);
-          httpChannel.setRequestHeader("Origin", customOrigin, false);
+          const httpChannel = xmlhttp.channel.QueryInterface?.(Components.interfaces.nsIHttpChannel);
+          httpChannel?.setRequestHeader("Origin", customOrigin, false);
         }
         const resetInactivityTimer = () => {
           if (!inactivityTimeout) return;
@@ -139,11 +153,12 @@ export async function performHttpRequest(method, url, options = {}, {resolveUser
               } catch {}
             },
             inactivityTimeout,
-            Components.interfaces.nsITimer.TYPE_ONE_SHOT,
+            Components.interfaces.nsITimer.TYPE_ONE_SHOT ?? 0,
           );
         };
         resetInactivityTimer();
         xmlhttp.addEventListener("loadend", clearInactivityTimer, {once: true});
+        /** @param {number} observedBytes */
         const abortForSize = (observedBytes) => {
           if (sizeExceededError) return;
           sizeExceededError = new Error(
@@ -184,6 +199,7 @@ export async function performHttpRequest(method, url, options = {}, {resolveUser
         Zotero.logError(err);
       }
     },
+    /** @param {() => void} cancel */
     cancellerReceiver: (cancel) => {
       cancelFn = cancel;
       if (signal?.aborted) {
@@ -196,6 +212,12 @@ export async function performHttpRequest(method, url, options = {}, {resolveUser
 
   if (followRedirects) {
     requestOptions.notificationCallbacks = {
+      /**
+       * @param {nsIChannel} oldChannel
+       * @param {nsIChannel} newChannel
+       * @param {number} _flags
+       * @param {{onRedirectVerifyCallback(result: number): void}} callback
+       */
       asyncOnChannelRedirect: (oldChannel, newChannel, _flags, callback) => {
         const newSpec = newChannel?.URI?.spec;
         const reason = getRedirectBlockReason(oldChannel?.URI?.spec, newSpec);
@@ -209,16 +231,16 @@ export async function performHttpRequest(method, url, options = {}, {resolveUser
         }
         try {
           if (anon && newChannel) {
-            newChannel.loadFlags |= Components.interfaces.nsIRequest.LOAD_ANONYMOUS;
+            newChannel.loadFlags |= Components.interfaces.nsIRequest.LOAD_ANONYMOUS ?? 16384;
           }
           if (newChannel && newSpec) {
-            const httpChannel = newChannel.QueryInterface(Components.interfaces.nsIHttpChannel);
-            if (customOrigin) {
+            const httpChannel = newChannel.QueryInterface?.(Components.interfaces.nsIHttpChannel);
+            if (httpChannel && customOrigin) {
               const targetOrigin = new URL(newSpec).origin;
               httpChannel.setRequestHeader("Origin", targetOrigin, false);
             }
             const redirectUa = resolveUserAgent(userAgentMode, newSpec);
-            if (redirectUa) {
+            if (httpChannel && redirectUa) {
               httpChannel.setRequestHeader("User-Agent", redirectUa, false);
             }
           }
@@ -228,9 +250,10 @@ export async function performHttpRequest(method, url, options = {}, {resolveUser
     };
   }
 
+  /** @type {XMLHttpRequest & {channel?: nsIChannel | null}} */
   let xhr;
   try {
-    xhr = await Zotero.HTTP.request(normalizedMethod, parsedUrl.href, requestOptions);
+    xhr = await Zotero.HTTP.request(normalizedMethod, parsedUrl.href, /** @type {any} */ (requestOptions));
   } catch (err) {
     if (redirectBlockedError) throw redirectBlockedError;
     if (sizeExceededError) throw sizeExceededError;
@@ -245,7 +268,8 @@ export async function performHttpRequest(method, url, options = {}, {resolveUser
       throw abortErr;
     }
     if (Zotero.HTTP.TimeoutException && err instanceof Zotero.HTTP.TimeoutException) {
-      const timeoutErr = new Error(err.message || `Request timed out after ${timeout} ms`);
+      const message = err instanceof Error && err.message ? err.message : `Request timed out after ${timeout} ms`;
+      const timeoutErr = new Error(message);
       timeoutErr.name = "TimeoutError";
       throw timeoutErr;
     }
@@ -277,6 +301,7 @@ export async function performHttpRequest(method, url, options = {}, {resolveUser
     throw new Error(`Network request failed for ${parsedUrl.origin}${parsedUrl.pathname}`);
   }
 
+  /** @type {Array<[string, string]>} */
   let responseHeaders = [];
   if (typeof xhr.getAllResponseHeaders === "function") {
     responseHeaders = parseResponseHeaders(xhr.getAllResponseHeaders());
@@ -291,6 +316,7 @@ export async function performHttpRequest(method, url, options = {}, {resolveUser
     }
   }
 
+  /** @type {import("../../types/runtime.js").HttpResponse} */
   const result = {
     status,
     statusText: typeof xhr.statusText === "string" ? xhr.statusText : "",

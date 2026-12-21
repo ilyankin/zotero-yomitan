@@ -1,3 +1,4 @@
+/** @param {unknown} rawText */
 export function normalizeLookupText(rawText) {
   let text = String(rawText ?? "");
   // Strip control characters (except CR/LF/TAB), soft hyphens, and zero-width characters.
@@ -20,6 +21,7 @@ export function normalizeLookupText(rawText) {
   return text;
 }
 
+/** @param {Uint8Array} bytes */
 export function uint8ArrayToBase64(bytes) {
   let binary = "";
   const chunkSize = 0x8000;

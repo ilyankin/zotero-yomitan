@@ -1,10 +1,30 @@
+/**
+ * @param {{
+ *   windowBounds?: import("../../types/runtime.js").WindowBounds | null,
+ *   popupSize: import("../../types/runtime.js").PopupSize,
+ *   anchorRect: import("../../types/runtime.js").AnchorRect,
+ *   layout?: import("../../types/runtime.js").PopupLayoutOptions,
+ *   margin?: number,
+ * }} params
+ * @returns {import("../../types/runtime.js").PopupGeometry}
+ */
 export function computePopupGeometry({windowBounds, popupSize, anchorRect, layout = {}, margin = 12}) {
-  const screenLeft = Number.isFinite(windowBounds?.screenX) ? windowBounds.screenX : 0;
-  const screenTop = Number.isFinite(windowBounds?.screenY) ? windowBounds.screenY : 0;
+  const screenLeft =
+    typeof windowBounds?.screenX === "number" && Number.isFinite(windowBounds.screenX) ? windowBounds.screenX : 0;
+  const screenTop =
+    typeof windowBounds?.screenY === "number" && Number.isFinite(windowBounds.screenY) ? windowBounds.screenY : 0;
   const winWidth =
-    Number.isFinite(windowBounds?.outerWidth) && windowBounds.outerWidth > 0 ? windowBounds.outerWidth : 1200;
+    typeof windowBounds?.outerWidth === "number" &&
+    Number.isFinite(windowBounds.outerWidth) &&
+    windowBounds.outerWidth > 0
+      ? windowBounds.outerWidth
+      : 1200;
   const winHeight =
-    Number.isFinite(windowBounds?.outerHeight) && windowBounds.outerHeight > 0 ? windowBounds.outerHeight : 800;
+    typeof windowBounds?.outerHeight === "number" &&
+    Number.isFinite(windowBounds.outerHeight) &&
+    windowBounds.outerHeight > 0
+      ? windowBounds.outerHeight
+      : 800;
   const winRight = screenLeft + winWidth;
   const winBottom = screenTop + winHeight;
 

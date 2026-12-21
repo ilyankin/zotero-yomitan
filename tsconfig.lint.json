@@ -1,5 +1,0 @@
-{
-  "extends": "./tsconfig.scripts.json",
-  "compilerOptions": {"checkJs": false},
-  "include": ["scripts/*.mjs", "src/**/*.js", "addon/*.js"]
-}

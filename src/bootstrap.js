@@ -23,17 +23,28 @@ import {
   unregisterReaderEventListener,
 } from "./reader/reader-adapter.js";
 
+/** @type {ReturnType<amIAddonManagerStartup["registerChrome"]> | null} */
 let chromeHandle = null;
+/** @type {YomitanHost | null} */
 let host = null;
+/** @type {Array<{type: string, handler: (event: any) => void}>} */
 const readerEventHandlers = [];
+/** @type {string | null} */
 let notifierID = null;
+/** @type {string | null} */
 let prefPaneID = null;
+/** @type {string[]} */
 const registeredMenuIDs = [];
 let useMenuManager = false;
 
 export function install() {}
 export function uninstall() {}
 
+/**
+ * @param {import("../types/runtime.js").ZoteroReaderLike | null | undefined} reader
+ * @param {Document | null | undefined} doc
+ * @param {string} text
+ */
 function lookupReaderText(reader, doc, text) {
   if (!host) return;
   const normalized = normalizeLookupText(text);
@@ -53,7 +64,12 @@ function lookupReaderText(reader, doc, text) {
 function registerReaderHooks() {
   if (readerEventHandlers.length > 0) return;
 
+  /**
+   * @param {string} type
+   * @param {(event: any) => void} fn
+   */
   const addListener = (type, fn) => {
+    /** @param {any} event */
     const handler = (event) => {
       if (!host) return;
       fn(event);
@@ -65,6 +81,7 @@ function registerReaderHooks() {
 
   // 1. Add a native "Yomitan" lookup button to PDF/EPUB/snapshot text selection popup.
   addListener("renderTextSelectionPopup", (event) => {
+    if (!host) return;
     const {reader, doc, params, append} = event;
     host.attachToReader(reader);
     const selectedText = (params?.annotation?.text || params?.text || "").trim();
@@ -76,7 +93,7 @@ function registerReaderHooks() {
     btn.title = host.l10n("yomitan-reader-lookup-tooltip");
     btn.textContent = host.l10n("yomitan-reader-lookup-button");
     btn.style.cssText = "padding: 2px 8px; font-size: 12px; font-weight: 600; cursor: pointer;";
-    btn.addEventListener("click", (e) => {
+    btn.addEventListener("click", (/** @type {MouseEvent} */ e) => {
       e.preventDefault();
       e.stopPropagation();
       lookupReaderText(reader, doc, selectedText);
@@ -86,6 +103,7 @@ function registerReaderHooks() {
 
   // 2. Add "Look up in Yomitan" to reader context menu when text is selected and enabled in settings.
   addListener("createViewContextMenu", (event) => {
+    if (!host) return;
     const {reader, params, append} = event;
     host.attachToReader(reader);
     if (!host.isContextMenuEnabled(reader?.type || "reader")) return;
@@ -99,6 +117,7 @@ function registerReaderHooks() {
 
   // 3. Add "Look up in Yomitan" to right-click menu on existing annotations (viewer & sidebar).
   addListener("createAnnotationContextMenu", (event) => {
+    if (!host) return;
     const {reader, params, append} = event;
     host.attachToReader(reader);
     if (!host.isContextMenuEnabled(reader?.type || "reader")) return;
@@ -106,7 +125,7 @@ function registerReaderHooks() {
     if (!annotationText && Array.isArray(params?.ids) && params.ids.length > 0) {
       try {
         const annItem = Zotero.Items?.get?.(params.ids[0]);
-        annotationText = (annItem?.annotationText || "").trim();
+        annotationText = (annItem && typeof annItem !== "boolean" ? annItem.annotationText || "" : "").trim();
       } catch {}
     }
     if (!annotationText) return;
@@ -118,6 +137,7 @@ function registerReaderHooks() {
 
   // 4. Add a compact icon button in reader toolbar and attach scanner as soon as a reader renders.
   addListener("renderToolbar", (event) => {
+    if (!host) return;
     const {reader, doc, append} = event;
     host.attachToReader(reader);
     append(createToolbarButton(doc));
@@ -125,11 +145,12 @@ function registerReaderHooks() {
   for (const reader of getOpenReaders()) restoreReaderToolbar(reader, createToolbarButton);
 }
 
+/** @param {Document} doc */
 function createToolbarButton(doc) {
   const btn = doc.createElement("button");
   btn.className = "toolbar-button yomitan-toolbar-button";
   btn.type = "button";
-  btn.title = host.l10n("yomitan-reader-toolbar-tooltip");
+  btn.title = host?.l10n("yomitan-reader-toolbar-tooltip") || L10N_FALLBACKS["yomitan-reader-toolbar-tooltip"];
   btn.style.cssText =
     "display: inline-flex; align-items: center; justify-content: center; min-width: 28px; cursor: pointer;";
   const img = doc.createElement("img");
@@ -158,7 +179,8 @@ function registerToolsMenu() {
           menuType: "menuitem",
           l10nID: "yomitan-menu-lookup",
           onCommand: (event) => {
-            const win = getTopChromeWindow(event?.target?.ownerDocument?.defaultView);
+            const target = event?.target;
+            const win = getTopChromeWindow(target instanceof Node ? target.ownerDocument?.defaultView : null);
             if (!host?.lookupSelectionInWindow(win)) {
               const {reader} = host?._resolveActiveReader?.(win) || {};
               if (reader) {
@@ -181,6 +203,7 @@ function registerToolsMenu() {
   }
 }
 
+/** @param {{id?: string, version?: string, rootURI: string}} data */
 export function startup({id, version, rootURI}) {
   const registrar = Components.classes["@mozilla.org/addons/addon-manager-startup;1"].getService(
     Components.interfaces.amIAddonManagerStartup,
@@ -244,7 +267,7 @@ export function startup({id, version, rootURI}) {
 
   for (const window of Zotero.getMainWindows?.() || []) onMainWindowLoad({window});
   host.scanAllOpenReaders();
-  if (Zotero.uiReadyPromise) {
+  if (typeof Zotero.uiReadyPromise?.then === "function") {
     Promise.resolve(Zotero.uiReadyPromise)
       .then(() => {
         host?.scanAllOpenReaders();
@@ -253,6 +276,7 @@ export function startup({id, version, rootURI}) {
   }
 }
 
+/** @param {{window: Window}} params */
 export function onMainWindowLoad({window}) {
   if (!isWindowAlive(window)) return;
   const doc = window.document;
@@ -311,6 +335,7 @@ export function onMainWindowLoad({window}) {
   }
 }
 
+/** @param {{window: Window}} params */
 export function onMainWindowUnload({window}) {
   if (!window || isDeadObject(window)) return;
   const doc = window.document;
@@ -333,6 +358,7 @@ export function onMainWindowUnload({window}) {
   }
 }
 
+/** @param {unknown} _data @param {number} reason */
 export function shutdown(_data, reason) {
   if (notifierID !== null && Zotero.Notifier?.unregisterObserver) {
     Zotero.Notifier.unregisterObserver(notifierID);

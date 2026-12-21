@@ -3,9 +3,10 @@ import {TemplateRendererFrameApi} from "yomitan/js/templates/template-renderer-f
 
 const CHROME_BASE = "chrome://yomitan/content/";
 
-if (typeof globalThis.chrome === "undefined" || !globalThis.chrome?.runtime?.getURL) {
+if (typeof globalThis.chrome === "undefined" || !(/** @type {any} */ (globalThis.chrome)?.runtime?.getURL)) {
   globalThis.chrome = {
     runtime: {
+      /** @param {unknown} path */
       getURL(path) {
         return CHROME_BASE + String(path ?? "").replace(/^\/+/, "");
       },

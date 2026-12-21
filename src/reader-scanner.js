@@ -5,6 +5,12 @@ import {createHybridApplication} from "./chrome-shim.js";
 
 const HIGHLIGHT_CONTAINER_ID = "yomitan-zotero-highlight-layer";
 
+/**
+ * @param {Window} win
+ * @param {Window | null | undefined} mainWindow
+ * @param {import("../types/runtime.js").ClientBoxRect[]} rects
+ * @returns {import("../types/runtime.js").AnchorRect}
+ */
 function getScreenAnchorRect(win, mainWindow, rects) {
   if (!rects || rects.length === 0) {
     return {
@@ -61,7 +67,12 @@ function getScreenAnchorRect(win, mainWindow, rects) {
   };
 }
 
+/**
+ * @param {Document} doc
+ * @returns {import("../types/runtime.js").ReaderHighlightOverlay}
+ */
 function createHighlightOverlay(doc) {
+  /** @type {HTMLElement | null} */
   let layer = null;
 
   function ensureLayer() {
@@ -82,6 +93,7 @@ function createHighlightOverlay(doc) {
     return layer;
   }
 
+  /** @param {import("../types/runtime.js").ClientBoxRect[]} rects */
   function show(rects) {
     clear();
     if (!rects || rects.length === 0) return;
@@ -123,8 +135,9 @@ function createHighlightOverlay(doc) {
   return {show, clear, destroy};
 }
 
+/** @param {import("../types/runtime.js").YomitanProfileOptions} options */
 function normalizeScanningOptions(options) {
-  const scanning = options.scanning;
+  const scanning = options.scanning || {};
   return {
     inputs: scanning.inputs,
     deepContentScan: scanning.deepDomScan,
@@ -148,13 +161,18 @@ function normalizeScanningOptions(options) {
   };
 }
 
+/** @param {EventTarget | null} target */
 function isEditableTarget(target) {
-  if (!target || target.nodeType !== 1) return false;
+  if (!(target instanceof Element)) return false;
   const tag = String(target.tagName || "").toUpperCase();
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
-  return Boolean(target.isContentEditable);
+  return Boolean(/** @type {HTMLElement} */ (target).isContentEditable);
 }
 
+/**
+ * @param {PointerEvent} event
+ * @param {import("../types/runtime.js").YomitanProfileOptions | null} options
+ */
 function isScanInputPointerDown(event, options) {
   const inputs = options?.scanning?.inputs;
   if (!Array.isArray(inputs) || inputs.length === 0) {
@@ -179,6 +197,10 @@ function isScanInputPointerDown(event, options) {
   return false;
 }
 
+/**
+ * @param {import("../types/runtime.js").ReaderAttachBridge} bridge
+ * @returns {Promise<import("../types/runtime.js").ReaderHandle>}
+ */
 async function attachReaderWindow(bridge) {
   const {host, mainWindow, reader = null, readerType = "reader"} = bridge;
   if (window.__yomitanReaderAttached) return window.__yomitanReaderAttached;
@@ -214,8 +236,11 @@ async function attachReaderWindow(bridge) {
     browser: "firefox",
   });
 
+  /** @type {import("../types/runtime.js").YomitanProfileOptions | null} */
   let currentOptions = null;
+  /** @type {number | null} */
   let autoHideTimer = null;
+  /** @type {{events: Array<Record<string, unknown>>, errors: string[]}} */
   const debugState = {events: [], errors: []};
 
   function cancelAutoHideTimer() {
@@ -227,10 +252,11 @@ async function attachReaderWindow(bridge) {
 
   async function applyOptions() {
     const {optionsContext} = getReaderContext();
-    currentOptions = await api.optionsGet(optionsContext);
-    textScanner.language = currentOptions.general.language;
-    textScanner.setOptions(normalizeScanningOptions(currentOptions));
-    textScanner.setEnabled(Boolean(currentOptions.general.enable));
+    const opts = await api.optionsGet(optionsContext);
+    currentOptions = opts;
+    textScanner.language = opts.general?.language || "ja";
+    textScanner.setOptions(normalizeScanningOptions(opts));
+    textScanner.setEnabled(Boolean(opts.general?.enable));
   }
 
   textScanner.on(
@@ -247,7 +273,7 @@ async function attachReaderWindow(bridge) {
         height: r.height,
       }));
 
-      if (!currentOptions || currentOptions.scanning.selectText !== false) {
+      if (!currentOptions || currentOptions.scanning?.selectText !== false) {
         highlight.show(rects);
       }
 
@@ -303,7 +329,7 @@ async function attachReaderWindow(bridge) {
   });
 
   textScanner.on("searchError", ({error}) => {
-    debugState.errors.push("searchError: " + String(error) + " " + (error?.stack || ""));
+    debugState.errors.push("searchError: " + String(error) + " " + (error instanceof Error ? error.stack || "" : ""));
   });
 
   textScanner.on("clear", () => {
@@ -344,12 +370,14 @@ async function attachReaderWindow(bridge) {
 
   function lookupCurrentSelection() {
     const selection = window.getSelection();
-    const rawText = selection ? selection.toString() : "";
+    if (!selection) return false;
+    const rawText = selection.toString();
     const text = host.normalizeLookupText ? host.normalizeLookupText(rawText) : rawText.trim();
     if (!text) return false;
+    /** @type {import("../types/runtime.js").ClientBoxRect[]} */
     const rects = [];
-    if (selection.rangeCount > 0) {
-      for (const r of selection.getRangeAt(0).getClientRects()) {
+    if (selection && selection.rangeCount > 0) {
+      for (const r of selection.getRangeAt(0).getClientRects() || []) {
         rects.push({left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height});
       }
     }
@@ -373,6 +401,7 @@ async function attachReaderWindow(bridge) {
     } catch {}
   }
 
+  /** @param {PointerEvent} event */
   function onPointerDown(event) {
     if (!isScanInputPointerDown(event, currentOptions)) {
       highlight.clear();
@@ -380,6 +409,7 @@ async function attachReaderWindow(bridge) {
     }
   }
 
+  /** @param {KeyboardEvent} event */
   function onKeyDown(event) {
     if (event.key === "Escape") {
       highlight.clear();
@@ -420,6 +450,7 @@ async function attachReaderWindow(bridge) {
 
   window.addEventListener("unload", cleanup, {once: true});
 
+  /** @type {import("../types/runtime.js").ReaderHandle} */
   const handle = {
     textScanner,
     highlight,

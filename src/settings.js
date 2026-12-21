@@ -27,6 +27,7 @@ import {StatusFooter} from "yomitan/js/pages/settings/status-footer.js";
 import {TranslationTextReplacementsController} from "yomitan/js/pages/settings/translation-text-replacements-controller.js";
 import {createHybridApplication, resolveHost} from "./chrome-shim.js";
 
+/** @param {GenericSettingController} controller */
 async function setupGenericSettingController(controller) {
   await controller.prepare();
   await controller.refresh();
@@ -138,7 +139,7 @@ async function init() {
 
   // Route external links to the system browser and block unbundled browser-only pages.
   document.addEventListener("click", (event) => {
-    const link = event.target?.closest?.("a[href]");
+    const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
     if (!link) return;
     const rawHref = (link.getAttribute("href") || "").trim();
     if (!rawHref || rawHref.startsWith("#")) return;

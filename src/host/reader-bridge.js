@@ -9,19 +9,36 @@ import {
 import {CHROME_BASE} from "./constants.js";
 import {isDeadObject, isWindowAlive} from "./platform.js";
 
+/**
+ * @typedef {{
+ *   observers: MutationObserver[],
+ *   cleanups: Array<() => void>,
+ *   disposed: boolean,
+ * }} AttachedReaderRecord
+ */
+
 export class ReaderBridge {
+  /** @param {import("./host.js").YomitanHost} host */
   constructor(host) {
     this._host = host;
+    /** @type {WeakMap<object, AttachedReaderRecord>} */
     this._attachedReaders = new WeakMap();
+    /** @type {Set<AttachedReaderRecord>} */
     this._attachedReaderRecords = new Set();
+    /** @type {WeakSet<Window>} */
     this._attachedReaderWindows = new WeakSet();
+    /** @type {WeakSet<Document>} */
     this._attachedReaderDocuments = new WeakSet();
+    /** @type {WeakSet<Window>} */
     this._watchedParentWindows = new WeakSet();
+    /** @type {WeakMap<Window, import("../../types/runtime.js").ReaderHandle>} */
     this._readerHandleByWin = new WeakMap();
   }
 
+  /** @param {import("../../types/runtime.js").ZoteroReaderLike | null | undefined} reader */
   attachToReader(reader) {
     if (!reader || isDeadObject(reader) || this._attachedReaders.has(reader)) return;
+    /** @type {AttachedReaderRecord} */
     const record = {observers: [], cleanups: [], disposed: false};
     this._attachedReaders.set(reader, record);
     this._attachedReaderRecords.add(record);
@@ -71,14 +88,23 @@ export class ReaderBridge {
     }
   }
 
+  /**
+   * @param {Window} win
+   * @param {import("../../types/runtime.js").ReaderHandle} handle
+   */
   registerReaderHandle(win, handle) {
     this._readerHandleByWin.set(win, handle);
   }
 
+  /**
+   * @param {Window | null | undefined} win
+   * @returns {import("../../types/runtime.js").ReaderHandle | null}
+   */
   getReaderHandle(win) {
-    return this._readerHandleByWin.get(win) || win?.__yomitanReaderAttached || null;
+    return (win && this._readerHandleByWin.get(win)) || win?.__yomitanReaderAttached || null;
   }
 
+  /** @param {Window | null | undefined} win */
   onWindowFocusLost(win) {
     for (const reader of getOpenReaders()) {
       if (isDeadObject(reader)) continue;
@@ -94,6 +120,7 @@ export class ReaderBridge {
     }
   }
 
+  /** @param {import("../../types/runtime.js").ZoteroReaderLike | null | undefined} reader */
   getActiveSelectionText(reader) {
     const rootWin = getReaderRootWindow(reader);
     if (!rootWin) return "";
@@ -106,6 +133,7 @@ export class ReaderBridge {
     return "";
   }
 
+  /** @param {import("../../types/runtime.js").ZoteroReaderLike | null | undefined} reader */
   lookupSelectionInReader(reader) {
     const rootWin = getReaderRootWindow(reader);
     if (!rootWin) return false;
@@ -115,6 +143,10 @@ export class ReaderBridge {
     return false;
   }
 
+  /**
+   * @param {import("../../types/runtime.js").ZoteroReaderLike | null | undefined} reader
+   * @returns {import("../../types/runtime.js").SentenceInfo | null}
+   */
   getActiveSelectionSentence(reader) {
     const rootWin = getReaderRootWindow(reader);
     if (!rootWin) return null;
@@ -132,6 +164,13 @@ export class ReaderBridge {
     return null;
   }
 
+  /**
+   * @param {Window} targetWin
+   * @param {Window} hostWindow
+   * @param {import("../../types/runtime.js").ZoteroReaderLike} reader
+   * @param {string} readerType
+   * @param {AttachedReaderRecord} record
+   */
   _attachToDocumentWindow(targetWin, hostWindow, reader, readerType, record) {
     if (!isWindowAlive(targetWin) || this._attachedReaderWindows.has(targetWin)) return;
     const doc = targetWin.document;
@@ -151,10 +190,13 @@ export class ReaderBridge {
         curDoc.documentElement.dataset.yomitanAttached = "1";
       }
       try {
-        const sandbox = Components.utils.Sandbox(Services.scriptSecurityManager.getSystemPrincipal(), {
-          sandboxPrototype: targetWin,
-          wantXrays: false,
-        });
+        /** @type {Record<string, unknown> & {__yomitanAttachReader?: (bridge: import("../../types/runtime.js").ReaderAttachBridge) => Promise<unknown>}} */
+        const sandbox = /** @type {any} */ (
+          Components.utils.Sandbox(Services.scriptSecurityManager.getSystemPrincipal(), {
+            sandboxPrototype: targetWin,
+            wantXrays: false,
+          })
+        );
         let nuked = false;
         const nuke = () => {
           if (nuked) return;
@@ -200,14 +242,24 @@ export class ReaderBridge {
     });
   }
 
+  /**
+   * @param {Window} parentWin
+   * @param {Window} hostWindow
+   * @param {import("../../types/runtime.js").ZoteroReaderLike} reader
+   * @param {string} readerType
+   * @param {AttachedReaderRecord} record
+   */
   _watchNestedIframes(parentWin, hostWindow, reader, readerType, record) {
     if (!isWindowAlive(parentWin) || this._watchedParentWindows.has(parentWin)) return;
     const doc = parentWin.document;
     if (!doc || isDeadObject(doc) || !doc.documentElement) return;
     this._watchedParentWindows.add(parentWin);
+    /** @type {WeakSet<Element>} */
     const observedIframes = new WeakSet();
+    /** @type {WeakSet<Node>} */
     const observedRoots = new WeakSet();
 
+    /** @param {Element} iframe */
     const hookIframe = (iframe) => {
       if (!iframe || isDeadObject(iframe) || observedIframes.has(iframe)) return;
       observedIframes.add(iframe);
@@ -215,7 +267,7 @@ export class ReaderBridge {
       const attachChild = () => {
         try {
           if (record.disposed || isDeadObject(iframe)) return;
-          const cw = iframe.contentWindow;
+          const cw = /** @type {HTMLIFrameElement} */ (iframe).contentWindow;
           if (!isWindowAlive(cw)) return;
           this._attachToDocumentWindow(cw, hostWindow, reader, readerType, record);
           this._watchNestedIframes(cw, hostWindow, reader, readerType, record);
@@ -231,16 +283,18 @@ export class ReaderBridge {
       });
     };
 
+    /** @param {Element | ShadowRoot} root */
     const observeRoot = (root) => {
       if (!root || isDeadObject(root) || observedRoots.has(root)) return;
       observedRoots.add(root);
 
+      /** @param {Element | ShadowRoot} node */
       const scanRoot = (node) => {
         if (!node || isDeadObject(node)) return;
-        if (node.tagName === "IFRAME" || node.localName === "iframe") {
+        if ("tagName" in node && (node.tagName === "IFRAME" || node.localName === "iframe")) {
           hookIframe(node);
         }
-        if (node.shadowRoot) {
+        if ("shadowRoot" in node && node.shadowRoot) {
           observeRoot(node.shadowRoot);
         }
         if (typeof node.querySelectorAll === "function") {
@@ -256,15 +310,17 @@ export class ReaderBridge {
       };
 
       scanRoot(root);
-      const observer = new parentWin.MutationObserver((mutations) => {
+      const observer = new parentWin.MutationObserver((/** @type {MutationRecord[]} */ mutations) => {
         if (record.disposed || !isWindowAlive(parentWin)) return;
+        /** @type {Element[]} */
         const customCandidates = [];
         for (const m of mutations) {
           for (const node of m.addedNodes) {
             if (node.nodeType === 1) {
-              scanRoot(node);
-              if (node.localName?.includes("-") && !node.shadowRoot) {
-                customCandidates.push(node);
+              const el = /** @type {Element} */ (node);
+              scanRoot(el);
+              if (el.localName?.includes("-") && !el.shadowRoot) {
+                customCandidates.push(el);
               }
             }
           }

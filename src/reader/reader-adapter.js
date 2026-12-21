@@ -3,26 +3,62 @@ import {getTopChromeWindow, isDeadObject, isWindowAlive} from "../host/platform.
 // Compatibility adapter isolating Zotero 7-10 internal Reader properties
 // (_readers, _window, _iframeWindow, _internalReader, _primaryView, _lastView, _initPromise, _state).
 
+/**
+ * @typedef {import("../../types/runtime.js").ZoteroReaderLike} ZoteroReaderLike
+ * @typedef {{
+ *   Reader?: {
+ *     _readers?: ZoteroReaderLike[],
+ *     getByTabID?: (tabId: string) => ZoteroReaderLike | null | undefined,
+ *     registerEventListener?: (type: string, handler: (event: any) => void, pluginId: string) => void,
+ *     unregisterEventListener?: (type: string, handler: (event: any) => void) => void,
+ *   },
+ *   Items?: {get?: (id: number) => Zotero.Item | false | null | undefined},
+ *   Libraries?: {userLibraryID?: number},
+ *   Groups?: {getGroupIDFromLibraryID?: (libraryID: number) => number | false | null | undefined},
+ *   getMainWindow?: () => Window | null,
+ * }} ZoteroAdapterDeps
+ */
+
+/** @returns {ZoteroAdapterDeps | null} */
 function defaultZotero() {
-  return typeof Zotero !== "undefined" ? Zotero : null;
+  return typeof Zotero !== "undefined" ? /** @type {ZoteroAdapterDeps} */ (/** @type {unknown} */ (Zotero)) : null;
 }
 
+/**
+ * @param {ZoteroAdapterDeps | null} [zotero]
+ * @returns {ZoteroReaderLike[]}
+ */
 export function getOpenReaders(zotero = defaultZotero()) {
   const readers = zotero?.Reader?._readers;
   return Array.isArray(readers) ? readers : [];
 }
 
+/**
+ * @param {string | null | undefined} tabId
+ * @param {ZoteroAdapterDeps | null} [zotero]
+ * @returns {ZoteroReaderLike | null}
+ */
 function getReaderByTabID(tabId, zotero = defaultZotero()) {
   if (!tabId) return null;
   return zotero?.Reader?.getByTabID?.(tabId) || null;
 }
 
+/**
+ * @param {ZoteroReaderLike | null | undefined} reader
+ * @returns {Window | null}
+ */
 export function getReaderRootWindow(reader) {
   if (!reader || isDeadObject(reader)) return null;
   const win = reader._iframeWindow;
   return isWindowAlive(win) ? win : null;
 }
 
+/**
+ * @param {ZoteroReaderLike | null | undefined} reader
+ * @param {Document | Window | null} [fallbackDoc]
+ * @param {ZoteroAdapterDeps | null} [zotero]
+ * @returns {Window | null}
+ */
 export function getReaderHostWindow(reader, fallbackDoc = null, zotero = defaultZotero()) {
   if (!reader || isDeadObject(reader)) {
     return fallbackDoc ? getTopChromeWindow(fallbackDoc, zotero) : null;
@@ -30,6 +66,10 @@ export function getReaderHostWindow(reader, fallbackDoc = null, zotero = default
   return getTopChromeWindow(reader._window || fallbackDoc || reader._iframeWindow, zotero);
 }
 
+/**
+ * @param {ZoteroReaderLike | null | undefined} reader
+ * @returns {Window[]}
+ */
 export function getReaderCandidateWindows(reader) {
   if (!reader || isDeadObject(reader)) return [];
   const rootWin = getReaderRootWindow(reader);
@@ -53,6 +93,10 @@ export function getReaderCandidateWindows(reader) {
   return candidateWins;
 }
 
+/**
+ * @param {ZoteroReaderLike | null | undefined} reader
+ * @returns {number | null}
+ */
 export function getReaderPageIndex(reader) {
   if (!reader || isDeadObject(reader)) return null;
   try {
@@ -64,6 +108,10 @@ export function getReaderPageIndex(reader) {
   }
 }
 
+/**
+ * @param {ZoteroReaderLike} reader
+ * @param {{isDisposed: () => boolean, onStage: () => void}} callbacks
+ */
 export async function awaitReaderReadiness(reader, {isDisposed, onStage}) {
   try {
     if (!isDeadObject(reader) && reader._initPromise) {
@@ -90,18 +138,25 @@ export async function awaitReaderReadiness(reader, {isDisposed, onStage}) {
   } catch {}
 }
 
+/**
+ * @param {Window | null | undefined} rootWin
+ * @param {Window[]} [out]
+ * @returns {Window[]}
+ */
 export function collectAllSubWindows(rootWin, out = []) {
   if (!isWindowAlive(rootWin)) return out;
   out.push(rootWin);
   const doc = rootWin.document;
   if (!doc || isDeadObject(doc)) return out;
+  /** @param {Document | ShadowRoot} root */
   const visitRoot = (root) => {
     if (!root || isDeadObject(root)) return;
     for (const el of root.querySelectorAll("*")) {
       if (el.tagName === "IFRAME" || el.localName === "iframe") {
         try {
-          if (isWindowAlive(el.contentWindow)) {
-            collectAllSubWindows(el.contentWindow, out);
+          const cw = /** @type {HTMLIFrameElement} */ (el).contentWindow;
+          if (isWindowAlive(cw)) {
+            collectAllSubWindows(cw, out);
           }
         } catch {}
       }
@@ -114,6 +169,11 @@ export function collectAllSubWindows(rootWin, out = []) {
   return out;
 }
 
+/**
+ * @param {Window | null | undefined} hostWin
+ * @param {ZoteroAdapterDeps | null} [zotero]
+ * @returns {ZoteroReaderLike | null}
+ */
 export function findActiveReaderInWindow(hostWin, zotero = defaultZotero()) {
   if (!isWindowAlive(hostWin)) return null;
   if (hostWin.Zotero_Tabs?.selectedID) {
@@ -130,23 +190,34 @@ export function findActiveReaderInWindow(hostWin, zotero = defaultZotero()) {
   );
 }
 
+/**
+ * @param {ZoteroReaderLike | null | undefined} reader
+ * @param {string} [fallbackType]
+ * @param {string} [fallbackTitle]
+ * @param {ZoteroAdapterDeps | null} [zotero]
+ * @returns {import("../../types/runtime.js").ReaderMetadata}
+ */
 export function buildReaderMetadata(reader, fallbackType = "reader", fallbackTitle = "", zotero = defaultZotero()) {
   const readerType = reader?.type || fallbackType || "reader";
+  /** @type {Zotero.Item | null} */
   let item = null;
   try {
     if (reader?.itemID && zotero?.Items?.get) {
-      item = zotero.Items.get(reader.itemID);
+      const found = zotero.Items.get(reader.itemID);
+      item = found && typeof found !== "boolean" ? found : null;
     }
   } catch {}
 
+  /** @type {Zotero.Item | null} */
   let parentItem = null;
   try {
-    parentItem = item?.parentItem || null;
+    const foundParent = item?.parentItem;
+    parentItem = foundParent && typeof foundParent !== "boolean" ? foundParent : null;
   } catch {}
 
   let documentTitle;
   try {
-    documentTitle = parentItem?.getField?.("title") || item?.getField?.("title") || fallbackTitle || "";
+    documentTitle = String(parentItem?.getField?.("title") || item?.getField?.("title") || fallbackTitle || "");
   } catch {
     documentTitle = fallbackTitle || "";
   }
@@ -177,6 +248,12 @@ export function buildReaderMetadata(reader, fallbackType = "reader", fallbackTit
   };
 }
 
+/**
+ * @param {ZoteroReaderLike | null | undefined} reader
+ * @param {Document | null | undefined} doc
+ * @param {ZoteroAdapterDeps | null} [zotero]
+ * @returns {import("../../types/runtime.js").AnchorRect}
+ */
 export function getSelectionAnchorRect(reader, doc, zotero = defaultZotero()) {
   const hostWindow = getReaderHostWindow(reader, doc, zotero);
   const rootWin = getReaderRootWindow(reader) || doc?.defaultView || null;
@@ -248,28 +325,44 @@ export function getSelectionAnchorRect(reader, doc, zotero = defaultZotero()) {
   };
 }
 
+/**
+ * @param {string} type
+ * @param {(event: any) => void} handler
+ * @param {string} pluginId
+ * @param {ZoteroAdapterDeps | null} [zotero]
+ */
 export function registerReaderEventListener(type, handler, pluginId, zotero = defaultZotero()) {
   if (!zotero?.Reader?.registerEventListener) return false;
   zotero.Reader.registerEventListener(type, handler, pluginId);
   return true;
 }
 
+/**
+ * @param {string} type
+ * @param {(event: any) => void} handler
+ * @param {ZoteroAdapterDeps | null} [zotero]
+ */
 export function unregisterReaderEventListener(type, handler, zotero = defaultZotero()) {
   if (!zotero?.Reader?.unregisterEventListener) return;
   zotero.Reader.unregisterEventListener(type, handler);
 }
 
 // renderToolbar is synchronous and is not replayed when enabling a plugin in an existing reader.
+/**
+ * @param {ZoteroReaderLike | null | undefined} reader
+ * @param {(doc: Document) => HTMLElement} createButton
+ */
 export function restoreReaderToolbar(reader, createButton) {
   const doc = getReaderRootWindow(reader)?.document;
   const slot = doc?.getElementById("appearance")?.parentElement?.querySelector(":scope > .custom-sections");
-  if (!slot || slot.querySelector(".yomitan-toolbar-button")) return;
+  if (!doc || !slot || slot.querySelector(".yomitan-toolbar-button")) return;
   const section = doc.createElement("div");
   section.className = "section";
   section.append(createButton(doc));
   slot.append(section);
 }
 
+/** @param {ZoteroReaderLike | null | undefined} reader */
 export function clearReaderButtons(reader) {
   const doc = getReaderRootWindow(reader)?.document;
   for (const button of doc?.querySelectorAll(".yomitan-toolbar-button, .yomitan-selection-lookup-button") || []) {

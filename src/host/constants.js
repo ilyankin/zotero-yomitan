@@ -9,6 +9,7 @@ export const POPUP_PANEL_ID = "yomitan-popup-panel";
 export const SETTINGS_TAB_ID = "yomitan-settings-tab";
 export const LEGAL_TAB_ID = "yomitan-legal-tab";
 
+/** @type {Record<string, string>} */
 export const L10N_FALLBACKS = {
   "yomitan-menu-settings": "Yomitan — Settings & Dictionaries…",
   "yomitan-menu-lookup": "Yomitan — Look Up Selected Text",

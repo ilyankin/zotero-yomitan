@@ -33,6 +33,14 @@ import {ReaderBridge} from "./reader-bridge.js";
 import {createStorageManager} from "./storage.js";
 
 export class YomitanHost {
+  /**
+   * @param {{
+   *   pluginId?: string,
+   *   pluginVersion?: string,
+   *   rootURI?: string,
+   *   homepageUrl?: string,
+   * }} [options]
+   */
   constructor({pluginId = PLUGIN_ID, pluginVersion = "0.2.0", rootURI = "", homepageUrl = DEFAULT_HOMEPAGE_URL} = {}) {
     this.pluginId = pluginId;
     this.pluginVersion = pluginVersion;
@@ -40,7 +48,12 @@ export class YomitanHost {
     this.homepageUrl = homepageUrl || DEFAULT_HOMEPAGE_URL;
     this.platformInfo = detectPlatformInfo();
     this.uiLocale = (typeof Zotero !== "undefined" && Zotero.locale) || "en-US";
+    /** @type {string | null} */
+    this.prefPaneID = null;
+    /** @type {string | undefined} */
+    this._clipboardTextOverride = undefined;
 
+    /** @type {Localization | null} */
     this._l10n = null;
     try {
       if (typeof Localization === "function") {
@@ -48,15 +61,23 @@ export class YomitanHost {
       }
     } catch {}
 
+    /** @type {Set<import("../../types/runtime.js").RuntimeContextEntry>} */
     this._contexts = new Set();
     this._nextTabId = 1;
     this._backendReady = false;
+    /** @type {import("../../types/runtime.js").YomitanBackendLike | null} */
     this._backend = null;
+    /** @type {Array<(backend: import("../../types/runtime.js").YomitanBackendLike | null) => void>} */
     this._backendReadyResolvers = [];
+    /** @type {Array<(error: unknown) => void>} */
     this._backendReadyRejecters = [];
+    /** @type {Window | null} */
     this._bgHostWindow = null;
+    /** @type {XULIFrameElement | null} */
     this._bgFrame = null;
+    /** @type {Window | null} */
     this._lastActiveWindow = null;
+    /** @type {(() => void) | null} */
     this._activeHighlightClearer = null;
 
     this._storage = createStorageManager();
@@ -82,10 +103,12 @@ export class YomitanHost {
     this._readerBridge = new ReaderBridge(this);
   }
 
+  /** @param {unknown} rawText */
   normalizeLookupText(rawText) {
     return normalizeLookupText(rawText);
   }
 
+  /** @param {Window | null} [win] */
   getEffectiveTheme(win = null) {
     const target = isWindowAlive(win) ? win : Zotero.getMainWindow?.();
     try {
@@ -96,6 +119,7 @@ export class YomitanHost {
     return "light";
   }
 
+  /** @param {unknown} message @param {{title?: string, closeTime?: number}} [options] */
   showToast(message, {title = this.l10n("yomitan-toast-title"), closeTime = 2800} = {}) {
     try {
       if (typeof Zotero.ProgressWindow !== "function") return null;
@@ -120,11 +144,13 @@ export class YomitanHost {
     }
   }
 
+  /** @param {Window | null | undefined} win */
   onWindowFocusLost(win) {
     this.clearActiveHighlight();
     this._readerBridge.onWindowFocusLost(win);
   }
 
+  /** @param {string} id */
   l10n(id) {
     try {
       const value = this._l10n?.formatValueSync?.(id);
@@ -144,6 +170,7 @@ export class YomitanHost {
     return this._nextTabId++;
   }
 
+  /** @param {import("../../types/runtime.js").RuntimeContextEntry} ctx */
   registerContext(ctx) {
     this._contexts.add(ctx);
     return () => {
@@ -151,8 +178,11 @@ export class YomitanHost {
     };
   }
 
+  /** @returns {import("../../types/runtime.js").VirtualTab[]} */
   getVirtualTabs() {
+    /** @type {Set<number>} */
     const seen = new Set();
+    /** @type {import("../../types/runtime.js").VirtualTab[]} */
     const tabs = [];
     for (const ctx of this._contexts) {
       if (ctx.role === "background" || seen.has(ctx.tabId)) continue;
@@ -162,6 +192,7 @@ export class YomitanHost {
     return tabs;
   }
 
+  /** @returns {Promise<import("../../types/runtime.js").YomitanBackendLike | null>} */
   waitForBackendReady() {
     if (this._backendReady && isWindowAlive(this._bgHostWindow)) {
       return Promise.resolve(this._backend);
@@ -172,6 +203,7 @@ export class YomitanHost {
     });
   }
 
+  /** @param {import("../../types/runtime.js").YomitanBackendLike} backend */
   markBackendReady(backend) {
     this._backend = backend;
     this._backendReady = true;
@@ -179,15 +211,23 @@ export class YomitanHost {
     this._backendReadyRejecters.length = 0;
   }
 
+  /** @param {unknown} error */
   markBackendFailed(error) {
     for (const reject of this._backendReadyRejecters.splice(0)) reject(error);
     this._backendReadyResolvers.length = 0;
   }
 
+  /**
+   * @param {import("../../types/runtime.js").RuntimeContextEntry[]} targets
+   * @param {import("../../types/runtime.js").RuntimeSenderInfo} senderInfo
+   * @param {unknown} message
+   * @returns {Promise<unknown>}
+   */
   _dispatchToListeners(targets, senderInfo, message) {
     return new Promise((resolve) => {
       let responded = false;
       let pendingAsync = 0;
+      /** @param {unknown} value */
       const done = (value) => {
         if (responded) return;
         responded = true;
@@ -205,9 +245,9 @@ export class YomitanHost {
             });
             if (res === true && !syncCallbackCalled) {
               pendingAsync++;
-            } else if (res && typeof res.then === "function") {
+            } else if (res && typeof (/** @type {PromiseLike<unknown>} */ (res).then) === "function") {
               pendingAsync++;
-              res
+              Promise.resolve(res)
                 .then((reply) => {
                   if (typeof reply !== "undefined") done(reply);
                 })
@@ -225,7 +265,13 @@ export class YomitanHost {
     });
   }
 
+  /**
+   * @param {string} senderRole
+   * @param {import("../../types/runtime.js").RuntimeSenderInfo} senderInfo
+   * @param {unknown} message
+   */
   sendMessage(senderRole, senderInfo, message) {
+    /** @type {import("../../types/runtime.js").RuntimeContextEntry[]} */
     const targets = [];
     for (const ctx of this._contexts) {
       if (senderRole === "background") {
@@ -237,7 +283,14 @@ export class YomitanHost {
     return this._dispatchToListeners(targets, senderInfo, message);
   }
 
+  /**
+   * @param {number} targetTabId
+   * @param {number | undefined} targetFrameId
+   * @param {import("../../types/runtime.js").RuntimeSenderInfo} senderInfo
+   * @param {unknown} message
+   */
   sendToTab(targetTabId, targetFrameId, senderInfo, message) {
+    /** @type {import("../../types/runtime.js").RuntimeContextEntry[]} */
     const targets = [];
     for (const ctx of this._contexts) {
       if (ctx.tabId !== targetTabId) continue;
@@ -247,6 +300,7 @@ export class YomitanHost {
     return this._dispatchToListeners(targets, senderInfo, message);
   }
 
+  /** @param {Window | null | undefined} win */
   ensureBackground(win) {
     if (!isWindowAlive(win)) return;
     if (
@@ -270,6 +324,7 @@ export class YomitanHost {
     this._bgFrame = frame;
   }
 
+  /** @param {Window} win */
   onHostWindowUnload(win) {
     this._popupManager.removePopupForWindow(win);
     if (this._lastActiveWindow === win) {
@@ -295,30 +350,51 @@ export class YomitanHost {
     }
   }
 
+  /**
+   * @param {Window} frameWin
+   * @param {import("../../types/runtime.js").PopupController} controller
+   */
   registerPopupController(frameWin, controller) {
     this._popupManager.registerPopupController(frameWin, controller);
   }
 
+  /**
+   * @param {Window} hostWindow
+   * @param {import("../../types/runtime.js").PopupContentDetails} details
+   * @param {import("../../types/runtime.js").AnchorRect} anchorRect
+   * @param {(() => void) | null} [onHideClearHighlight]
+   * @param {{writingMode?: string}} [meta]
+   */
   showPopupContent(hostWindow, details, anchorRect, onHideClearHighlight = null, meta = {}) {
     return this._popupManager.showPopupContent(hostWindow, details, anchorRect, onHideClearHighlight, meta);
   }
 
+  /**
+   * @param {Window} hostWindow
+   * @param {unknown} text
+   * @param {import("../../types/runtime.js").AnchorRect} anchorRect
+   * @param {import("../../types/runtime.js").PopupLookupExtra} [extra]
+   */
   lookupTextInPopup(hostWindow, text, anchorRect, extra = {}) {
     return this._popupManager.lookupTextInPopup(hostWindow, text, anchorRect, extra);
   }
 
+  /** @param {Window | null | undefined} hostWindow */
   hidePopupForWindow(hostWindow) {
     this._popupManager.hidePopupForWindow(hostWindow);
   }
 
+  /** @param {Window | null | undefined} frameWin */
   _resolveHostWindowForPopupFrame(frameWin) {
     return this._popupManager.resolveHostWindowForPopupFrame(frameWin);
   }
 
+  /** @param {Window | null | undefined} frameWin */
   hidePopup(frameWin) {
     this._popupManager.hidePopup(frameWin);
   }
 
+  /** @param {Window | null | undefined} frameWin @param {number} width @param {number} height */
   resizePopup(frameWin, width, height) {
     this._popupManager.resizePopup(frameWin, width, height);
   }
@@ -333,8 +409,10 @@ export class YomitanHost {
       const existing = tabs._tabs?.find?.((t) => t.id === SETTINGS_TAB_ID);
       if (existing) {
         tabs.select(SETTINGS_TAB_ID);
-        const frame = mainWindow.document.getElementById("yomitan-settings-iframe");
-        if (frame && hash) {
+        const frame = /** @type {XULIFrameElement | null} */ (
+          mainWindow.document.getElementById("yomitan-settings-iframe")
+        );
+        if (frame?.contentWindow && hash) {
           try {
             frame.contentWindow.location.hash = hash;
           } catch {}
@@ -361,7 +439,7 @@ export class YomitanHost {
       }
     }
 
-    mainWindow.openDialog(url, "yomitan-settings", "chrome,resizable=yes,centerscreen,width=1020,height=740");
+    mainWindow.openDialog?.(url, "yomitan-settings", "chrome,resizable=yes,centerscreen,width=1020,height=740");
   }
 
   openLegal() {
@@ -394,7 +472,7 @@ export class YomitanHost {
         return;
       }
     }
-    mainWindow.openDialog(url, "yomitan-legal", "chrome,resizable=yes,centerscreen,width=820,height=640");
+    mainWindow.openDialog?.(url, "yomitan-legal", "chrome,resizable=yes,centerscreen,width=820,height=640");
   }
 
   closePluginTabs() {
@@ -411,6 +489,7 @@ export class YomitanHost {
     }
   }
 
+  /** @param {string} url */
   openExternalUrl(url) {
     try {
       Zotero.launchURL(url);
@@ -427,16 +506,23 @@ export class YomitanHost {
     });
   }
 
+  /** @param {string} mode @param {string} url */
   resolveHttpUserAgent(mode, url) {
     return resolveHttpUserAgent(mode, url, this.getAppUserAgent());
   }
 
+  /**
+   * @param {string} method
+   * @param {string} url
+   * @param {import("../../types/runtime.js").HttpRequestOptions} [options]
+   */
   httpRequest(method, url, options = {}) {
     return performHttpRequest(method, url, options, {
       resolveUserAgent: (mode, targetUrl) => this.resolveHttpUserAgent(mode, targetUrl),
     });
   }
 
+  /** @param {string} oldUrl @param {string} newUrl */
   validateHttpRedirect(oldUrl, newUrl) {
     return getRedirectBlockReason(oldUrl, newUrl);
   }
@@ -452,19 +538,22 @@ export class YomitanHost {
     return readSystemClipboardImage();
   }
 
+  /** @param {nsITransferable} trans */
   _extractClipboardTextFromTransferable(trans) {
     return extractTextFromTransferable(trans);
   }
 
+  /** @param {nsITransferable} trans */
   _extractClipboardImageFromTransferable(trans) {
     return extractImageDataUrlFromTransferable(trans);
   }
 
+  /** @param {Window} sourceWin @param {Blob} blob @param {string} fileName */
   async saveBlobToFile(sourceWin, blob, fileName) {
     try {
       const mainWindow = Zotero.getMainWindow() || sourceWin;
       const fp = Components.classes["@mozilla.org/filepicker;1"].createInstance(Components.interfaces.nsIFilePicker);
-      fp.init(mainWindow.browsingContext || mainWindow, "Save file", fp.modeSave);
+      fp.init(/** @type {any} */ (mainWindow.browsingContext || mainWindow), "Save file", fp.modeSave);
       if (fileName) fp.defaultString = fileName;
       const extMatch = /\.([a-z0-9]+)$/i.exec(fileName || "");
       if (extMatch) fp.defaultExtension = extMatch[1];
@@ -483,15 +572,25 @@ export class YomitanHost {
     }
   }
 
+  /** @param {Window} sourceWin @param {string} blobUrl */
   openMediaDialog(sourceWin, blobUrl) {
     try {
       const mainWindow = Zotero.getMainWindow() || sourceWin;
-      mainWindow.openDialog(blobUrl, "yomitan-media-preview", "chrome,resizable=yes,centerscreen,width=720,height=540");
+      mainWindow.openDialog?.(
+        blobUrl,
+        "yomitan-media-preview",
+        "chrome,resizable=yes,centerscreen,width=720,height=540",
+      );
     } catch (error) {
       Zotero.logError(error);
     }
   }
 
+  /**
+   * @param {import("../../types/runtime.js").ZoteroReaderLike | null | undefined} reader
+   * @param {string} [fallbackType]
+   * @param {string} [fallbackTitle]
+   */
   getReaderMetadata(reader, fallbackType = "reader", fallbackTitle = "") {
     return buildReaderMetadata(reader, fallbackType, fallbackTitle);
   }
@@ -510,6 +609,10 @@ export class YomitanHost {
     return opts.general.enable !== false && opts.general.enableContextMenuScanSelected !== false;
   }
 
+  /**
+   * @param {Window | null} [sourceWin]
+   * @returns {{hostWin: Window | null, reader: import("../../types/runtime.js").ZoteroReaderLike | null}}
+   */
   _resolveActiveReader(sourceWin = null) {
     let hostWin = this._resolveHostWindowForPopupFrame(sourceWin);
     if (!hostWin && isWindowAlive(sourceWin)) {
@@ -529,20 +632,24 @@ export class YomitanHost {
     return {hostWin, reader: findActiveReaderInWindow(hostWin)};
   }
 
+  /** @param {Window | null} [sourceWin] */
   getActiveSelectionText(sourceWin = null) {
     const {reader} = this._resolveActiveReader(sourceWin);
     return this._readerBridge.getActiveSelectionText(reader);
   }
 
+  /** @param {Window | null} [win] */
   lookupSelectionInWindow(win = null) {
     const {reader} = this._resolveActiveReader(win);
     return this._readerBridge.lookupSelectionInReader(reader);
   }
 
+  /** @param {import("../../types/runtime.js").ZoteroReaderLike | null} [reader] */
   getActiveSelectionSentence(reader = null) {
     return this._readerBridge.getActiveSelectionSentence(reader);
   }
 
+  /** @param {string} [format] @param {number} [quality] @param {Window | null} [sourceWin] */
   async captureScreenshot(format = "png", quality = 92, sourceWin = null) {
     const {hostWin, reader} = this._resolveActiveReader(sourceWin);
     const fallbackWin = isWindowAlive(hostWin) ? hostWin : Zotero.getMainWindow();
@@ -560,6 +667,7 @@ export class YomitanHost {
     }
 
     // Temporarily hide Yomitan highlight overlays so captured Anki screenshots stay clean.
+    /** @type {Array<{layer: HTMLElement, prevVisibility: string}>} */
     const hiddenLayers = [];
     try {
       for (const subWin of this._collectAllSubWindows(targetWin)) {
@@ -572,9 +680,11 @@ export class YomitanHost {
         } catch {}
       }
       if (hiddenLayers.length > 0 && typeof fallbackWin.requestAnimationFrame === "function") {
-        await new Promise((resolve) => {
+        /** @type {Promise<void>} */
+        const nextFrame = new Promise((resolve) => {
           fallbackWin.requestAnimationFrame(() => resolve());
         });
+        await nextFrame;
       }
 
       const rect = new fallbackWin.DOMRect(0, 0, width, height);
@@ -603,18 +713,25 @@ export class YomitanHost {
     }
   }
 
+  /** @param {import("../../types/runtime.js").ZoteroReaderLike | null | undefined} reader */
   attachToReader(reader) {
     this._readerBridge.attachToReader(reader);
   }
 
+  /**
+   * @param {Window} win
+   * @param {import("../../types/runtime.js").ReaderHandle} handle
+   */
   registerReaderHandle(win, handle) {
     this._readerBridge.registerReaderHandle(win, handle);
   }
 
+  /** @param {Window | null | undefined} win */
   getReaderHandle(win) {
     return this._readerBridge.getReaderHandle(win);
   }
 
+  /** @param {Window | null | undefined} rootWin @param {Window[]} [out] */
   _collectAllSubWindows(rootWin, out = []) {
     return collectAllSubWindows(rootWin, out);
   }
@@ -626,7 +743,7 @@ export class YomitanHost {
   closeDatabase() {
     try {
       if (this._backend?._dictionaryDatabase?.isPrepared?.()) {
-        void this._backend._dictionaryDatabase.close();
+        void this._backend._dictionaryDatabase.close?.();
       }
     } catch {}
   }

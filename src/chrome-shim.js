@@ -5,7 +5,9 @@ import {WebExtension} from "yomitan/js/extension/web-extension.js";
 
 const CHROME_BASE = "chrome://yomitan/content/";
 
+/** @returns {import("../types/runtime.js").ChromeEvent} */
 function createNoopEvent() {
+  /** @type {Set<(...args: unknown[]) => unknown>} */
   const listeners = new Set();
   return {
     addListener(fn) {
@@ -28,7 +30,11 @@ function detectPlatformOs() {
   return "mac";
 }
 
-export function resolveHost(win = globalThis) {
+/**
+ * @param {Window} [win]
+ * @returns {import("./host/host.js").YomitanHost}
+ */
+export function resolveHost(win = window) {
   if (win.__yomitanHost) return win.__yomitanHost;
   try {
     if (win.parent?.__yomitanHost) return win.parent.__yomitanHost;
@@ -46,7 +52,7 @@ export function resolveHost(win = globalThis) {
     if (win.opener?.Zotero?.Yomitan) return win.opener.Zotero.Yomitan;
   } catch {}
   try {
-    const services = globalThis.Services;
+    const services = window.Services;
     if (services?.wm) {
       const mainWin = services.wm.getMostRecentWindow("navigator:browser");
       if (mainWin?.Zotero?.Yomitan) return mainWin.Zotero.Yomitan;
@@ -55,16 +61,23 @@ export function resolveHost(win = globalThis) {
   throw new Error("Yomitan host not found in Zotero window hierarchy");
 }
 
+/**
+ * @param {import("../types/runtime.js").StorageRecord} store
+ * @param {string | string[] | Record<string, unknown> | null | undefined} keys
+ * @returns {import("../types/runtime.js").StorageRecord}
+ */
 function filterStorageKeys(store, keys) {
   if (keys === null || typeof keys === "undefined") {
     return {...store};
   }
   if (typeof keys === "string") {
+    /** @type {import("../types/runtime.js").StorageRecord} */
     const out = {};
     if (Object.prototype.hasOwnProperty.call(store, keys)) out[keys] = store[keys];
     return out;
   }
   if (Array.isArray(keys)) {
+    /** @type {import("../types/runtime.js").StorageRecord} */
     const out = {};
     for (const k of keys) {
       if (Object.prototype.hasOwnProperty.call(store, k)) out[k] = store[k];
@@ -72,6 +85,7 @@ function filterStorageKeys(store, keys) {
     return out;
   }
   if (typeof keys === "object") {
+    /** @type {import("../types/runtime.js").StorageRecord} */
     const out = {};
     for (const [k, def] of Object.entries(keys)) {
       out[k] = Object.prototype.hasOwnProperty.call(store, k) ? store[k] : def;
@@ -81,10 +95,15 @@ function filterStorageKeys(store, keys) {
   return {};
 }
 
+/** @param {unknown} error */
 function reportStorageCallbackError(error) {
   console.error("[Yomitan] Storage callback failed", error);
 }
 
+/**
+ * @param {import("../types/runtime.js").StorageLocalArea | import("../types/runtime.js").StorageSessionArea} area
+ * @returns {import("../types/runtime.js").ChromeStorageArea}
+ */
 function createStorageArea(area) {
   return {
     get(keys, cb) {
@@ -131,9 +150,15 @@ function createStorageArea(area) {
   };
 }
 
+/**
+ * @param {import("./host/host.js").YomitanHost} host
+ * @param {import("../types/runtime.js").ChromeShimContext} context
+ */
 export function installChromeShim(host, context) {
-  const {role, tabId = 0, frameId = 0, win = globalThis} = context;
+  const {role, tabId = 0, frameId = 0, win = window} = context;
+  /** @type {Error | null} */
   let lastError = null;
+  /** @type {Set<import("../types/runtime.js").RuntimeMessageListener>} */
   const localListeners = new Set();
 
   const pluginId = host.pluginId || "yomitan@zotero.local";
@@ -172,27 +197,33 @@ export function installChromeShim(host, context) {
       get lastError() {
         return lastError;
       },
+      /** @param {unknown} path */
       getURL(path) {
         return CHROME_BASE + String(path ?? "").replace(/^\/+/, "");
       },
       getManifest() {
         return manifest;
       },
+      /** @param {((info: {os: string, arch: string}) => void) | undefined} cb */
       getPlatformInfo(cb) {
         const info = host.platformInfo || {os: detectPlatformOs(), arch: "x86-64"};
         cb?.({os: info.os || detectPlatformOs(), arch: info.arch || "x86-64"});
       },
       onMessage: {
+        /** @param {import("../types/runtime.js").RuntimeMessageListener} fn */
         addListener(fn) {
           localListeners.add(fn);
         },
+        /** @param {import("../types/runtime.js").RuntimeMessageListener} fn */
         removeListener(fn) {
           localListeners.delete(fn);
         },
+        /** @param {import("../types/runtime.js").RuntimeMessageListener} fn */
         hasListener(fn) {
           return localListeners.has(fn);
         },
       },
+      /** @param {unknown} message @param {((response: unknown) => void) | undefined} [callback] */
       sendMessage(message, callback) {
         host.sendMessage(role, senderInfo, message).then(
           (response) => {
@@ -211,6 +242,7 @@ export function installChromeShim(host, context) {
       },
       onConnect: createNoopEvent(),
       onInstalled: createNoopEvent(),
+      /** @param {(() => void) | undefined} [cb] */
       openOptionsPage(cb) {
         host.openSettings();
         cb?.();
@@ -224,15 +256,19 @@ export function installChromeShim(host, context) {
       session: createStorageArea(host.storageSession),
     },
     permissions: {
+      /** @param {((perms: {permissions: string[], origins: string[]}) => void) | undefined} [cb] */
       getAll(cb) {
         cb?.({permissions: [], origins: ["<all_urls>"]});
       },
+      /** @param {unknown} _perms @param {((granted: boolean) => void) | undefined} [cb] */
       contains(_perms, cb) {
         cb?.(true);
       },
+      /** @param {unknown} _perms @param {((granted: boolean) => void) | undefined} [cb] */
       request(_perms, cb) {
         cb?.(true);
       },
+      /** @param {unknown} _perms @param {((removed: boolean) => void) | undefined} [cb] */
       remove(_perms, cb) {
         cb?.(false);
       },
@@ -240,18 +276,27 @@ export function installChromeShim(host, context) {
       onRemoved: createNoopEvent(),
     },
     tabs: {
+      /** @param {unknown} _queryInfo @param {((tabs: import("../types/runtime.js").VirtualTab[]) => void) | undefined} [cb] */
       query(_queryInfo, cb) {
         cb?.(host.getVirtualTabs());
       },
+      /** @param {((tab: {id: number, url: string}) => void) | undefined} [cb] */
       getCurrent(cb) {
         cb?.({id: tabId, url: senderInfo.url});
       },
+      /** @param {number} id @param {((tab: {id: number, url: string}) => void) | undefined} [cb] */
       get(id, cb) {
         cb?.({id, url: senderInfo.url});
       },
+      /** @param {number} _id @param {((zoom: number) => void) | undefined} [cb] */
       getZoom(_id, cb) {
         cb?.(1);
       },
+      /**
+       * @param {number | null | undefined} _windowId
+       * @param {{format?: string, quality?: number} | ((dataUrl: string | undefined) => void) | undefined} [optionsOrCb]
+       * @param {((dataUrl: string | undefined) => void) | undefined} [maybeCb]
+       */
       captureVisibleTab(_windowId, optionsOrCb, maybeCb) {
         const cb = typeof optionsOrCb === "function" ? optionsOrCb : maybeCb;
         const opts = typeof optionsOrCb === "object" && optionsOrCb !== null ? optionsOrCb : {};
@@ -275,6 +320,12 @@ export function installChromeShim(host, context) {
         }
         return promise;
       },
+      /**
+       * @param {number} targetTabId
+       * @param {{action?: string, [key: string]: unknown}} message
+       * @param {{frameId?: number} | ((response: unknown) => void) | undefined} [optionsOrCb]
+       * @param {((response: unknown) => void) | undefined} [maybeCb]
+       */
       sendMessage(targetTabId, message, optionsOrCb, maybeCb) {
         const cb = typeof optionsOrCb === "function" ? optionsOrCb : maybeCb;
         const options = typeof optionsOrCb === "object" && optionsOrCb !== null ? optionsOrCb : {};
@@ -299,6 +350,7 @@ export function installChromeShim(host, context) {
           },
         );
       },
+      /** @param {{url?: string} | null | undefined} props @param {((tab: {id: number, url: string}) => void) | undefined} [cb] */
       create(props, cb) {
         const url = props?.url ?? "";
         if (url.includes("settings.html")) {
@@ -310,73 +362,95 @@ export function installChromeShim(host, context) {
         // Intentionally ignore welcome.html / search popup tabs during background startup.
         cb?.({id: 0, url});
       },
+      /** @param {number} _id @param {unknown} _props @param {((tab: Record<string, unknown>) => void) | undefined} [cb] */
       update(_id, _props, cb) {
         cb?.({});
       },
+      /** @param {number} _id @param {(() => void) | undefined} [cb] */
       remove(_id, cb) {
         cb?.();
       },
       onZoomChange: createNoopEvent(),
     },
     windows: {
+      /**
+       * @param {number} _id
+       * @param {unknown} [_opts]
+       * @param {((winInfo: {id: number, focused: boolean}) => void) | undefined} [cb]
+       */
       get(_id, _opts, cb) {
         const fn = typeof _opts === "function" ? _opts : cb;
         fn?.({id: 1, focused: true});
       },
+      /** @param {unknown} _props @param {((winInfo: {id: number}) => void) | undefined} [cb] */
       create(_props, cb) {
         cb?.({id: 1});
       },
+      /** @param {number} _id @param {unknown} _props @param {((winInfo: {id: number}) => void) | undefined} [cb] */
       update(_id, _props, cb) {
         cb?.({id: 1});
       },
     },
     commands: {
+      /** @param {((commands: unknown[]) => void) | undefined} [cb] */
       getAll(cb) {
         cb?.([]);
       },
       onCommand: createNoopEvent(),
     },
     action: {
+      /** @param {unknown} _d @param {(() => void) | undefined} [cb] */
       setTitle(_d, cb) {
         cb?.();
       },
+      /** @param {unknown} _d @param {(() => void) | undefined} [cb] */
       setBadgeText(_d, cb) {
         cb?.();
       },
+      /** @param {unknown} _d @param {(() => void) | undefined} [cb] */
       setBadgeBackgroundColor(_d, cb) {
         cb?.();
       },
     },
     browserAction: {
+      /** @param {unknown} _d @param {(() => void) | undefined} [cb] */
       setTitle(_d, cb) {
         cb?.();
       },
+      /** @param {unknown} _d @param {(() => void) | undefined} [cb] */
       setBadgeText(_d, cb) {
         cb?.();
       },
+      /** @param {unknown} _d @param {(() => void) | undefined} [cb] */
       setBadgeBackgroundColor(_d, cb) {
         cb?.();
       },
     },
     contextMenus: {
+      /** @param {unknown} _props @param {(() => void) | undefined} [cb] */
       create(_props, cb) {
         cb?.();
       },
+      /** @param {unknown} _id @param {(() => void) | undefined} [cb] */
       remove(_id, cb) {
         cb?.();
       },
       onClicked: createNoopEvent(),
     },
     declarativeNetRequest: {
+      /** @param {((rules: unknown[]) => void) | undefined} [cb] */
       getDynamicRules(cb) {
         cb?.([]);
       },
+      /** @param {((rules: unknown[]) => void) | undefined} [cb] */
       getSessionRules(cb) {
         cb?.([]);
       },
+      /** @param {unknown} _opts @param {(() => void) | undefined} [cb] */
       updateDynamicRules(_opts, cb) {
         cb?.();
       },
+      /** @param {unknown} _opts @param {(() => void) | undefined} [cb] */
       updateSessionRules(_opts, cb) {
         cb?.();
       },
@@ -390,9 +464,11 @@ export function installChromeShim(host, context) {
       },
     },
     extension: {
+      /** @param {((allowed: boolean) => void) | undefined} [cb] */
       isAllowedIncognitoAccess(cb) {
         cb?.(true);
       },
+      /** @param {((allowed: boolean) => void) | undefined} [cb] */
       isAllowedFileSchemeAccess(cb) {
         cb?.(true);
       },
@@ -414,8 +490,8 @@ export function installChromeShim(host, context) {
         typeof extra.followRedirects === "boolean" ? extra.followRedirects : reqInit.redirect !== "manual";
 
       const res = await host.httpRequest(method, url, {
-        headers: reqInit.headers,
-        body: reqInit.body,
+        headers: /** @type {import("../types/runtime.js").HttpHeadersInput} */ (reqInit.headers),
+        body: /** @type {import("../types/runtime.js").HttpRequestOptions["body"]} */ (reqInit.body),
         signal: reqInit.signal,
         responseType: "arraybuffer",
         anon: extra.anon !== false,
@@ -436,7 +512,7 @@ export function installChromeShim(host, context) {
         } catch {}
       }
       const isNullBody = res.status === 204 || res.status === 205 || res.status === 304;
-      const body = isNullBody ? null : new Uint8Array(res.bytes || 0);
+      const body = isNullBody ? null : res.bytes ? new Uint8Array(res.bytes) : new Uint8Array(0);
       const response = new Response(body, {
         status: res.status,
         statusText: res.statusText || "",
@@ -459,6 +535,10 @@ export function installChromeShim(host, context) {
   return {chrome: chromeShim, unregister};
 }
 
+/**
+ * @param {API} api
+ * @param {import("yomitan/js/comm/api.js").MediaDrawRequest[]} requests
+ */
 async function drawMediaDirectly(api, requests) {
   if (!Array.isArray(requests) || requests.length === 0) return;
   const mediaList = await api.getMedia(requests.map(({path, dictionary}) => ({path, dictionary})));
@@ -498,7 +578,14 @@ async function drawMediaDirectly(api, requests) {
   }
 }
 
+/**
+ * @param {number} tabId
+ * @param {number} frameId
+ * @param {import("../types/runtime.js").ChromeShimContext["onCrossFrameInvoke"]} onInvoke
+ * @returns {import("../types/runtime.js").HybridCrossFrame}
+ */
 function createHybridCrossFrame(tabId, frameId, onInvoke) {
+  /** @type {Map<string, (...args: unknown[]) => unknown>} */
   const handlers = new Map();
   return {
     tabId,
@@ -523,6 +610,10 @@ function createHybridCrossFrame(tabId, frameId, onInvoke) {
   };
 }
 
+/**
+ * @param {import("./host/host.js").YomitanHost} host
+ * @param {import("../types/runtime.js").ChromeShimContext} context
+ */
 export async function createHybridApplication(host, context) {
   const {tabId = 0, frameId = 0, onCrossFrameInvoke} = context;
   installChromeShim(host, context);

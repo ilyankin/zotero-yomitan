@@ -19,6 +19,7 @@ export const DEFAULT_MAX_HTTP_RESPONSE_BYTES = 25 * 1024 * 1024;
 const WIKIMEDIA_USER_AGENT_HOST_RE = /(^|\.)(wikimedia|wiktionary|wikipedia|lingualibre)\.org$/i;
 export const DEFAULT_HOMEPAGE_URL = "https://github.com/yomidevs/yomitan";
 
+/** @param {unknown} hostname */
 export function isLoopbackHost(hostname) {
   const h = String(hostname || "")
     .toLowerCase()
@@ -35,6 +36,7 @@ export function isLoopbackHost(hostname) {
   );
 }
 
+/** @param {unknown} oldUrl @param {unknown} newUrl */
 export function getRedirectBlockReason(oldUrl, newUrl) {
   let oldParsed;
   let newParsed;
@@ -56,7 +58,14 @@ export function getRedirectBlockReason(oldUrl, newUrl) {
   return null;
 }
 
-export function buildAppUserAgent({pluginVersion = "0.2.0", homepageUrl = DEFAULT_HOMEPAGE_URL, zoteroVersion = ""}) {
+/**
+ * @param {{pluginVersion?: string, homepageUrl?: string, zoteroVersion?: string}} [options]
+ */
+export function buildAppUserAgent({
+  pluginVersion = "0.2.0",
+  homepageUrl = DEFAULT_HOMEPAGE_URL,
+  zoteroVersion = "",
+} = {}) {
   // Avoid the literal "Zotero/" substring so Zotero.VersionHeader's
   // http-on-modify-request hook does not splice "Firefox/<ver> " mid-token.
   const zoteroVer = zoteroVersion ? `Zotero ${zoteroVersion}` : "Zotero";
@@ -68,6 +77,7 @@ export function buildAppUserAgent({pluginVersion = "0.2.0", homepageUrl = DEFAUL
   return `ZoteroYomitan/${pluginVersion} (${infoParts.join("; ")})`;
 }
 
+/** @param {string} mode @param {unknown} url @param {string} appUserAgent */
 export function resolveHttpUserAgent(mode, url, appUserAgent) {
   if (mode === "app") return appUserAgent;
   if (mode === "auto") {
@@ -81,7 +91,13 @@ export function resolveHttpUserAgent(mode, url, appUserAgent) {
   return null;
 }
 
+/**
+ * @param {import("../../types/runtime.js").HttpHeadersInput} rawHeaders
+ * @param {string | null} [initialOrigin]
+ * @returns {{headers: Record<string, string>, customOrigin: string | null}}
+ */
 export function sanitizeRequestHeaders(rawHeaders, initialOrigin = null) {
+  /** @type {Record<string, string>} */
   const headers = {};
   let customOrigin = null;
   if (initialOrigin) {
@@ -113,7 +129,12 @@ export function sanitizeRequestHeaders(rawHeaders, initialOrigin = null) {
   return {headers, customOrigin};
 }
 
+/**
+ * @param {unknown} raw
+ * @returns {Array<[string, string]>}
+ */
 export function parseResponseHeaders(raw) {
+  /** @type {Array<[string, string]>} */
   const headers = [];
   for (const line of String(raw || "").split(/\r?\n/)) {
     const idx = line.indexOf(":");

@@ -51,10 +51,23 @@ export default [
     },
   },
   {
-    files: ["scripts/*.mjs", "src/**/*.js", "addon/*.js"],
+    files: ["scripts/*.mjs"],
     languageOptions: {
       parser: tseslint.parser,
-      parserOptions: {project: "./tsconfig.lint.json", tsconfigRootDir: import.meta.dirname},
+      parserOptions: {project: "./tsconfig.scripts.json", tsconfigRootDir: import.meta.dirname},
+    },
+    plugins: {"@typescript-eslint": tseslint.plugin},
+    rules: {
+      "@typescript-eslint/no-floating-promises": "error",
+      "@typescript-eslint/no-misused-promises": "error",
+      "@typescript-eslint/await-thenable": "error",
+    },
+  },
+  {
+    files: ["src/**/*.js", "addon/*.js"],
+    languageOptions: {
+      parser: tseslint.parser,
+      parserOptions: {project: "./tsconfig.runtime.json", tsconfigRootDir: import.meta.dirname},
     },
     plugins: {"@typescript-eslint": tseslint.plugin},
     rules: {

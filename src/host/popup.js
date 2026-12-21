@@ -3,22 +3,50 @@ import {normalizeLookupText} from "../core/text-normalization.js";
 import {CHROME_BASE, POPUP_PANEL_ID} from "./constants.js";
 import {isDeadObject, isWindowAlive} from "./platform.js";
 
+/**
+ * @typedef {{
+ *   panel: XULPopupPanelElement,
+ *   frame: XULIFrameElement,
+ *   readyPromise: Promise<import("../../types/runtime.js").PopupController>,
+ *   width: number,
+ *   height: number,
+ *   onUnload: () => void,
+ * }} PopupEntry
+ */
+
 export class PopupManager {
+  /**
+   * @param {{
+   *   getEffectiveTheme: (win: Window) => string,
+   *   clearActiveHighlight: () => void,
+   *   setActiveHighlight: (clearer: (() => void) | null) => void,
+   *   onActiveWindow: (win: Window) => void,
+   * }} callbacks
+   */
   constructor({getEffectiveTheme, clearActiveHighlight, setActiveHighlight, onActiveWindow}) {
     this._getEffectiveTheme = getEffectiveTheme;
     this._clearActiveHighlight = clearActiveHighlight;
     this._setActiveHighlight = setActiveHighlight;
     this._onActiveWindow = onActiveWindow;
+    /** @type {WeakMap<Window, PopupEntry>} */
     this._popupByWindow = new WeakMap();
+    /** @type {Set<Window>} */
     this._popupWindows = new Set();
+    /** @type {WeakMap<Window, Window>} */
     this._popupHostWindowByFrameWin = new WeakMap();
+    /** @type {WeakMap<Window, import("../../types/runtime.js").PopupController>} */
     this._popupControllerByFrameWin = new WeakMap();
   }
 
+  /**
+   * @param {Window} frameWin
+   * @param {import("../../types/runtime.js").PopupController} controller
+   */
   registerPopupController(frameWin, controller) {
     this._popupControllerByFrameWin.set(frameWin, controller);
   }
 
+  /** @param {Window | null | undefined} win */
   removePopupForWindow(win) {
     if (!win) return;
     const entry = this._popupByWindow.get(win);
@@ -40,6 +68,10 @@ export class PopupManager {
     this._popupWindows.delete(win);
   }
 
+  /**
+   * @param {Window} hostWindow
+   * @returns {Promise<PopupEntry>}
+   */
   async _ensurePopup(hostWindow) {
     let entry = this._popupByWindow.get(hostWindow);
     if (entry && entry.panel.isConnected) {
@@ -80,6 +112,7 @@ export class PopupManager {
       this._clearActiveHighlight();
     });
 
+    /** @type {Promise<import("../../types/runtime.js").PopupController>} */
     const readyPromise = new Promise((resolve, reject) => {
       const deadline = Date.now() + 15000;
       const poll = () => {
@@ -116,6 +149,12 @@ export class PopupManager {
     return entry;
   }
 
+  /**
+   * @param {Window} hostWindow
+   * @param {PopupEntry} entry
+   * @param {import("../../types/runtime.js").AnchorRect} anchorRect
+   * @param {import("../../types/runtime.js").PopupLayoutOptions} [layout]
+   */
   _positionPopup(hostWindow, entry, anchorRect, layout = {}) {
     const {panel, frame} = entry;
     const {x, y, width} = computePopupGeometry({
@@ -138,6 +177,13 @@ export class PopupManager {
     }
   }
 
+  /**
+   * @param {Window} hostWindow
+   * @param {import("../../types/runtime.js").PopupContentDetails} details
+   * @param {import("../../types/runtime.js").AnchorRect} anchorRect
+   * @param {(() => void) | null} [onHideClearHighlight]
+   * @param {{writingMode?: string}} [meta]
+   */
   async showPopupContent(hostWindow, details, anchorRect, onHideClearHighlight = null, meta = {}) {
     if (!isWindowAlive(hostWindow)) return;
     this._setActiveHighlight(onHideClearHighlight);
@@ -153,6 +199,12 @@ export class PopupManager {
     controller.onVisibilityChange?.(true);
   }
 
+  /**
+   * @param {Window} hostWindow
+   * @param {unknown} text
+   * @param {import("../../types/runtime.js").AnchorRect} anchorRect
+   * @param {import("../../types/runtime.js").PopupLookupExtra} [extra]
+   */
   async lookupTextInPopup(hostWindow, text, anchorRect, extra = {}) {
     if (!isWindowAlive(hostWindow)) return;
     const normalized = normalizeLookupText(text);
@@ -168,6 +220,7 @@ export class PopupManager {
     controller.onVisibilityChange?.(true);
   }
 
+  /** @param {Window | null | undefined} hostWindow */
   hidePopupForWindow(hostWindow) {
     if (isWindowAlive(hostWindow)) {
       const entry = this._popupByWindow.get(hostWindow);
@@ -178,6 +231,10 @@ export class PopupManager {
     this._clearActiveHighlight();
   }
 
+  /**
+   * @param {Window | null | undefined} frameWin
+   * @returns {Window | null}
+   */
   resolveHostWindowForPopupFrame(frameWin) {
     if (!frameWin || isDeadObject(frameWin)) return null;
     const mapped = this._popupHostWindowByFrameWin.get(frameWin);
@@ -201,11 +258,13 @@ export class PopupManager {
     return null;
   }
 
+  /** @param {Window | null | undefined} frameWin */
   hidePopup(frameWin) {
     const win = this.resolveHostWindowForPopupFrame(frameWin);
     if (win) this.hidePopupForWindow(win);
   }
 
+  /** @param {Window | null | undefined} frameWin @param {number} width @param {number} height */
   resizePopup(frameWin, width, height) {
     const win = this.resolveHostWindowForPopupFrame(frameWin);
     if (!win) return;

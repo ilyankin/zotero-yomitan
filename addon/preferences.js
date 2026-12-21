@@ -10,7 +10,9 @@ var YomitanPrefs = {
     void this.refreshStatus(doc);
   },
 
+  /** @param {Document} doc */
   _bindButtons(doc) {
+    /** @type {Array<[string, () => void]>} */
     const bindings = [
       ["yomitan-prefs-open-settings-btn", () => this.openSettings("")],
       ["yomitan-prefs-open-dicts-btn", () => this.openSettings("#dictionaries")],
@@ -65,7 +67,7 @@ window.addEventListener(
   "load",
   (event) => {
     const target = event.target;
-    if (target?.id === "yomitan-prefpane") {
+    if (target instanceof Element && target.id === "yomitan-prefpane") {
       YomitanPrefs.init(target.ownerDocument || document);
     }
   },

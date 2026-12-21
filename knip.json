@@ -6,5 +6,8 @@
     "tests/unit/*.test.mjs"
   ],
   "project": ["src/**/*.js", "addon/**/*.js", "tests/**/*.{js,mjs}", "scripts/**/*.mjs", "*.config.mjs"],
+  "typescript": {
+    "config": ["tsconfig.scripts.json", "tsconfig.runtime.json"]
+  },
   "ignoreDependencies": ["yomitan/*"]
 }

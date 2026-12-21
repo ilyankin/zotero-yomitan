@@ -24,7 +24,7 @@
     "check:all": "npm run check && npm run verify:reproducible && node tests/zotero.mjs && npm run test:mutation",
     "verify:patches": "node scripts/verify-patches.mjs",
     "upstream:compare": "node scripts/verify-patches.mjs --latest",
-    "typecheck": "node node_modules/typescript-compiler/bin/tsc --project tsconfig.scripts.json",
+    "typecheck": "node node_modules/typescript-compiler/bin/tsc --project tsconfig.scripts.json && node node_modules/typescript-compiler/bin/tsc --project tsconfig.runtime.json",
     "verify:addon": "node scripts/verify-addon.mjs",
     "verify:xpi": "node scripts/build.mjs --verify-xpi",
     "verify:release": "node scripts/build.mjs --release --verify-xpi",
@@ -82,7 +82,8 @@
     "stylelint-no-unsupported-browser-features": "^8.1.2",
     "typescript": "^6.0.3",
     "typescript-compiler": "npm:typescript@^7.1.2",
-    "typescript-eslint": "^8.77.0"
+    "typescript-eslint": "^8.77.0",
+    "zotero-types": "^4.1.3"
   },
   "overrides": {
     "@stryker-mutator/core": {

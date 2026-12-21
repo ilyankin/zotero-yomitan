@@ -17,7 +17,9 @@ async function init() {
   let currentSize = {width: 440, height: 340};
   let lastQuery = "";
   let isVisible = false;
+  /** @type {number | null} */
   let cursorExitTimer = null;
+  /** @type {Display | null} */
   let display = null;
 
   function clearCursorExitTimer() {
@@ -111,7 +113,7 @@ async function init() {
 
   // Route settings and external links inside popup to Zotero tabs or the system browser.
   document.addEventListener("click", (event) => {
-    const link = event.target?.closest?.("a[href]");
+    const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
     if (!link) return;
     const href = (link.getAttribute("href") || "").trim();
     if (href.includes("settings.html")) {
@@ -155,10 +157,10 @@ async function init() {
   });
 
   function applyPopupLayout() {
-    const general = display.getOptions()?.general || {};
+    const general = display?.getOptions()?.general || {};
     const scale =
       typeof general.popupScalingFactor === "number" && general.popupScalingFactor > 0 ? general.popupScalingFactor : 1;
-    display._setContentScale(scale);
+    display?._setContentScale(scale);
     currentSize = {
       width: Math.max(260, Math.round((general.popupWidth || 440) * scale)),
       height: Math.max(180, Math.round((general.popupHeight || 340) * scale)),
@@ -177,29 +179,30 @@ async function init() {
     };
   }
 
+  /** @type {import("../types/runtime.js").PopupController} */
   const controller = {
     display,
     api,
     onVisibilityChange(visible) {
       isVisible = Boolean(visible);
       clearCursorExitTimer();
-      display._onMessageVisibilityChanged({value: isVisible});
+      display?._onMessageVisibilityChanged({value: isVisible});
     },
     async showContent(details) {
       if (details?.state?.optionsContext) {
-        await display.setOptionsContext(details.state.optionsContext);
+        await display?.setOptionsContext(details.state.optionsContext);
       } else {
-        await display.setOptionsContext(getDefaultOptionsContext());
+        await display?.setOptionsContext(getDefaultOptionsContext());
       }
       lastQuery = details?.params?.query || "";
-      display.setContent(details);
+      display?.setContent(details);
       return applyPopupLayout();
     },
     async lookupText(rawText, extra = {}) {
       const text = String(rawText ?? "").trim();
       if (!text) return applyPopupLayout();
       const optionsContext = extra.optionsContext || getDefaultOptionsContext();
-      await display.setOptionsContext(optionsContext);
+      await display?.setOptionsContext(optionsContext);
       const {dictionaryEntries, originalTextLength} = await api.termsFind(text, {}, optionsContext);
       let type = "terms";
       let entries = dictionaryEntries;
@@ -212,6 +215,7 @@ async function init() {
           query = text;
         }
       }
+      /** @type {import("../types/runtime.js").PopupContentDetails} */
       const details = {
         focus: false,
         historyMode: "clear",
@@ -232,7 +236,7 @@ async function init() {
       return await controller.showContent(details);
     },
     clear() {
-      display.setContent({
+      display?.setContent({
         focus: false,
         historyMode: "clear",
         params: {type: "clear", query: ""},

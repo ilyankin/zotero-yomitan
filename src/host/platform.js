@@ -1,24 +1,34 @@
+/** @param {unknown} obj */
 export function isDeadObject(obj) {
   if (!obj) return true;
   try {
-    return Boolean(typeof Components !== "undefined" && Components.utils?.isDeadWrapper?.(obj));
+    return Boolean(typeof Components !== "undefined" && Components.utils?.isDeadWrapper?.(/** @type {object} */ (obj)));
   } catch {
     return true;
   }
 }
 
+/**
+ * @param {unknown} win
+ * @returns {win is Window}
+ */
 export function isWindowAlive(win) {
   if (!win || isDeadObject(win)) return false;
   try {
-    return !win.closed;
+    return !(/** @type {Window} */ (win).closed);
   } catch {
     return false;
   }
 }
 
+/**
+ * @param {Document | Window | null | undefined} docOrWin
+ * @param {{getMainWindow?: () => Window | null} | null} [zotero]
+ * @returns {Window | null}
+ */
 export function getTopChromeWindow(docOrWin, zotero = typeof Zotero !== "undefined" ? Zotero : null) {
   try {
-    const win = docOrWin?.defaultView || docOrWin;
+    const win = docOrWin && "defaultView" in docOrWin ? docOrWin.defaultView : docOrWin;
     if (isWindowAlive(win)) {
       const top = win.browsingContext?.topChromeWindow;
       if (isWindowAlive(top)) return top;
@@ -31,8 +41,14 @@ export function getTopChromeWindow(docOrWin, zotero = typeof Zotero !== "undefin
   return isWindowAlive(main) ? main : null;
 }
 
+/**
+ * @param {{appinfo?: {OS?: string, XPCOMABI?: string}} | null} [services]
+ * @returns {import("../../types/runtime.js").PlatformInfo}
+ */
 export function detectPlatformInfo(services = typeof Services !== "undefined" ? Services : null) {
+  /** @type {import("../../types/runtime.js").PlatformInfo["os"]} */
   let os = "mac";
+  /** @type {import("../../types/runtime.js").PlatformInfo["arch"]} */
   let arch = "x86-64";
   try {
     const rawOs = String(services?.appinfo?.OS || "");
