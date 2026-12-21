@@ -101,7 +101,14 @@ export class ReaderBridge {
    * @returns {import("../../types/runtime.js").ReaderHandle | null}
    */
   getReaderHandle(win) {
-    return (win && this._readerHandleByWin.get(win)) || win?.__yomitanReaderAttached || null;
+    if (!isWindowAlive(win)) return null;
+    const registered = this._readerHandleByWin.get(win);
+    if (registered && !isDeadObject(registered)) return registered;
+    try {
+      const attached = win.__yomitanReaderAttached;
+      if (attached && !isDeadObject(attached)) return attached;
+    } catch {}
+    return null;
   }
 
   /** @param {Window | null | undefined} win */
@@ -198,12 +205,21 @@ export class ReaderBridge {
           })
         );
         let nuked = false;
+        /** @type {import("../../types/runtime.js").ReaderHandle | null} */
+        let attachedHandle = null;
         const nuke = () => {
           if (nuked) return;
           nuked = true;
           if (isWindowAlive(targetWin)) targetWin.removeEventListener("unload", nuke);
           try {
-            this._readerHandleByWin.get(targetWin)?.cleanup?.();
+            (attachedHandle || this._readerHandleByWin.get(targetWin))?.cleanup?.();
+          } catch {}
+          this._readerHandleByWin.delete(targetWin);
+          try {
+            if (isWindowAlive(targetWin)) {
+              delete targetWin.__yomitanReaderAttached;
+              delete targetWin.__yomitanAttachReader;
+            }
           } catch {}
           try {
             if (!isDeadObject(curDoc) && curDoc.documentElement?.dataset) {
@@ -218,12 +234,28 @@ export class ReaderBridge {
         targetWin.addEventListener("unload", nuke, {once: true});
         Services.scriptloader.loadSubScript(CHROME_BASE + "reader-scanner.js", sandbox);
         if (typeof sandbox.__yomitanAttachReader === "function") {
-          void sandbox.__yomitanAttachReader({
-            host: this._host,
-            mainWindow: hostWindow,
-            reader,
-            readerType,
-          });
+          void Promise.resolve(
+            sandbox.__yomitanAttachReader({
+              host: this._host,
+              mainWindow: hostWindow,
+              reader,
+              readerType,
+            }),
+          )
+            .then((handle) => {
+              const typed = /** @type {import("../../types/runtime.js").ReaderHandle | null} */ (handle || null);
+              if (nuked) {
+                try {
+                  typed?.cleanup?.();
+                } catch {}
+                return;
+              }
+              attachedHandle = typed;
+              if (typed && isWindowAlive(targetWin)) {
+                this._readerHandleByWin.set(targetWin, typed);
+              }
+            })
+            .catch((error) => Zotero.logError(error));
         }
       } catch (error) {
         Zotero.logError(error);

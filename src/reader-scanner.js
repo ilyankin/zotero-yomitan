@@ -477,4 +477,4 @@ async function attachReaderWindow(bridge) {
   return handle;
 }
 
-window.__yomitanAttachReader = attachReaderWindow;
+/** @type {any} */ (globalThis).__yomitanAttachReader = attachReaderWindow;
