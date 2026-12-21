@@ -60,17 +60,23 @@ test("catches bad Fluent syntax, variables, attributes and preference bindings",
   );
 });
 
-test("rejects inconsistent manifest ID and placeholder update URL in release mode", () => {
+test("rejects inconsistent manifest ID, placeholder release metadata, and tag mismatches", () => {
   assert.throws(
     () => verifyAddon((path) => (path === "manifest.json" ? source(path).replace("yomitan@", "wrong@") : source(path))),
     /ID/,
   );
   const manifest = JSON.parse(source("manifest.json"));
-  manifest.applications.zotero.update_url = "https://example.invalid/updates.json";
   const read = (path) => (path === "manifest.json" ? JSON.stringify(manifest) : source(path));
-  assert.throws(() => verifyAddon(read, true), /update_url/);
+  assert.throws(() => verifyAddon(read, true), /\.local/);
+
+  manifest.applications.zotero.id = "yomitan@example.org";
+  const hostSources = ['export const PLUGIN_ID = "yomitan@example.org";'];
+  manifest.applications.zotero.update_url = "https://example.invalid/updates.json";
+  assert.throws(() => verifyAddon(read, true, hostSources), /update_url/);
+
   manifest.applications.zotero.update_url = "https://example.org/updates.json";
-  verifyAddon(read, true);
+  assert.throws(() => verifyAddon(read, true, hostSources, "v9.9.9"), /Release tag/);
+  verifyAddon(read, true, hostSources, "v" + manifest.version);
 });
 
 test("requires the Zotero bundle and stylesheet even if an upstream page drops its tags", () => {

@@ -16,12 +16,88 @@ const privateReaderFields = new Set([
   "_initPromise",
 ]);
 
+const zoteroApiNamespaces = new Set([
+  "Groups",
+  "HTTP",
+  "Items",
+  "Libraries",
+  "MenuManager",
+  "Notifier",
+  "PreferencePanes",
+  "Profile",
+  "Reader",
+]);
+
+// Explicit registry of Zotero APIs used by the plugin.
+// Any new Zotero.* usage or unisolated internal API fails verify:zotero-api until reviewed.
+const zoteroApiRegistry = new Map(
+  Object.entries({
+    "Zotero.Groups.getGroupIDFromLibraryID": "documented",
+    "Zotero.HTTP.CancelledException": "documented",
+    "Zotero.HTTP.TimeoutException": "documented",
+    "Zotero.HTTP.checkSecurity": "documented",
+    "Zotero.HTTP.request": "documented",
+    "Zotero.Items.get": "documented",
+    "Zotero.Libraries.userLibraryID": "documented",
+    "Zotero.MenuManager.registerMenu": "documented",
+    "Zotero.MenuManager.unregisterMenu": "documented",
+    "Zotero.Notifier.registerObserver": "documented",
+    "Zotero.Notifier.unregisterObserver": "documented",
+    "Zotero.PreferencePanes.register": "documented",
+    "Zotero.PreferencePanes.unregister": "documented",
+    "Zotero.Profile.dir": "documented",
+    "Zotero.ProgressWindow": "documented",
+    "Zotero.Reader._readers": "internal-reader",
+    "Zotero.Reader.getByTabID": "documented",
+    "Zotero.Reader.registerEventListener": "documented",
+    "Zotero.Reader.unregisterEventListener": "documented",
+    "Zotero.getMainWindow": "documented",
+    "Zotero.getMainWindows": "documented",
+    "Zotero.launchURL": "documented",
+    "Zotero.locale": "documented",
+    "Zotero.logError": "documented",
+    "Zotero.uiReadyPromise": "documented",
+    "Zotero.version": "documented",
+  }),
+);
+
+/**
+ * @param {ts.Expression} expr
+ * @returns {boolean}
+ */
+function isZoteroRoot(expr) {
+  if (ts.isIdentifier(expr)) return expr.text === "Zotero" || expr.text === "zotero";
+  if (ts.isPropertyAccessExpression(expr)) return expr.name.text === "Zotero";
+  return false;
+}
+
 /** @param {string} file @param {string} code */
 export function verifyReaderAccess(file, code) {
   const adapter = file === "src/reader/reader-adapter.js";
-  const tree = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
+  const tree = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   /** @param {ts.Node} node */
   function visit(node) {
+    if (
+      ts.isPropertyAccessExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      isZoteroRoot(node.expression.expression) &&
+      zoteroApiNamespaces.has(node.expression.name.text)
+    ) {
+      const api = `Zotero.${node.expression.name.text}.${node.name.text}`;
+      const category = zoteroApiRegistry.get(api);
+      const {line} = tree.getLineAndCharacterOfPosition(node.name.getStart(tree));
+      assert(category, `${file}:${line + 1} unregistered Zotero API ${api}`);
+      if (category === "internal-reader") {
+        assert(adapter, `${file}:${line + 1} internal Zotero Reader API must stay in reader-adapter.js: ${api}`);
+      }
+    } else if (ts.isPropertyAccessExpression(node) && isZoteroRoot(node.expression)) {
+      const member = node.name.text;
+      if (member !== "Yomitan" && !zoteroApiNamespaces.has(member)) {
+        const api = `Zotero.${member}`;
+        const {line} = tree.getLineAndCharacterOfPosition(node.name.getStart(tree));
+        assert(zoteroApiRegistry.has(api), `${file}:${line + 1} unregistered Zotero API ${api}`);
+      }
+    }
     const key = ts.isPropertyAccessExpression(node)
       ? node.name
       : ts.isElementAccessExpression(node)
@@ -52,7 +128,10 @@ export function verifyApi() {
       if (path.endsWith(".js")) verifyReaderAccess(root + "/" + path, readFileSync(join(root, path), "utf8"));
     }
   }
-  console.log("Verified Zotero Reader private API boundaries");
+  const documented = [...zoteroApiRegistry.values()].filter((v) => v === "documented").length;
+  console.log(
+    `Verified Zotero API registry (${documented} documented APIs, ${privateReaderFields.size} internal Reader fields isolated to reader-adapter.js)`,
+  );
 }
 
 /** @param {Map<string,Buffer>} files */

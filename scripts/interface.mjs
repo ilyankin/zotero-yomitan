@@ -10,7 +10,22 @@ import parseSelector from "postcss-selector-parser";
 import values from "postcss-value-parser";
 import stylelint from "stylelint";
 import config from "../stylelint.config.mjs";
-import {hideBrowserOnlySettings} from "../src/settings-visibility.js";
+import {
+  BROWSER_ONLY_CLOSEST_TARGETS,
+  BROWSER_ONLY_SECTIONS,
+  hideBrowserOnlySettings,
+} from "../src/settings-visibility.js";
+
+/**
+ * @typedef {{
+ *   selector: string,
+ *   expected: string,
+ *   actual: number,
+ *   passed: boolean,
+ *   consumer: string,
+ *   upstream: string,
+ * }} SelectorCheckResult
+ */
 
 // Known optional features and partial-support warnings in the pinned upstream sheets.
 // A new location or feature must be reviewed, even if the page already uses that feature.
@@ -65,43 +80,295 @@ export async function checkCss(name, css, files, variables = new Set()) {
   return results[0].warnings.length;
 }
 
-/** @param {string} page @param {string} html @param {string} css @param {string} modals */
-export function checkPage(page, html, css, modals) {
-  const {document: doc} = new JSDOM(html).window;
-  const links = doc.querySelectorAll('link[rel="stylesheet"]');
-  assert.equal(
-    links[links.length - 1]?.getAttribute("href"),
-    "zotero-" + page + ".css",
-    page + ": override must load last",
-  );
-  if (page === "settings") {
-    const templates = new JSDOM(modals).window.document;
-    for (const id of ["shared-modals-template", "settings-modals-template"]) {
-      const template = templates.getElementById(id);
-      assert(templates.defaultView && template instanceof templates.defaultView.HTMLTemplateElement, id);
-      doc.body.append(template.content.cloneNode(true));
-    }
-    templates.defaultView?.close();
-    hideBrowserOnlySettings(doc, (selector) => assert.fail("settings.js: missing " + selector));
-    for (const id of ["dictionary-import-file-input", "custom-popup-css", "dictionary-list", "language-select"]) {
-      assert.equal(doc.querySelectorAll("#" + id).length, 1, "settings: " + id);
-    }
-  }
+/**
+ * @param {string} css
+ * @returns {string[]}
+ */
+function extractCssSelectors(css) {
+  /** @type {string[]} */
+  const selectors = [];
+  const seen = new Set();
   postcss.parse(css).walkRules((rule) => {
     parseSelector((root) => {
       root.each((selector) => {
         const text = selector.toString().trim();
-        assert(doc.querySelector(text), page + ": stale CSS selector " + text);
+        if (text && !seen.has(text)) {
+          seen.add(text);
+          selectors.push(text);
+        }
       });
     }).processSync(rule.selector);
   });
-  return doc;
+  return selectors;
+}
+
+/**
+ * @param {Document} doc
+ * @param {string} html
+ * @param {string[]} ids
+ */
+function appendTemplates(doc, html, ids) {
+  const templates = new JSDOM(html).window.document;
+  try {
+    for (const id of ids) {
+      const template = templates.getElementById(id);
+      assert(templates.defaultView && template instanceof templates.defaultView.HTMLTemplateElement, id);
+      doc.body.append(template.content.cloneNode(true));
+    }
+  } finally {
+    templates.defaultView?.close();
+  }
+}
+
+/**
+ * @param {SelectorCheckResult[]} checks
+ * @returns {string}
+ */
+export function formatSelectorReport(checks) {
+  const lines = ["Yomitan DOM compatibility", ""];
+  for (const check of checks) {
+    lines.push(`${check.passed ? "PASS" : "FAIL"}  ${check.selector}`);
+    if (!check.passed) {
+      lines.push(`      Expected matches   ${check.expected}`);
+      lines.push(`      Actual matches     ${check.actual}`);
+      lines.push(`      Consumer           ${check.consumer}`);
+      lines.push(`      Upstream           ${check.upstream}`);
+    }
+  }
+  return lines.join("\n");
+}
+
+/**
+ * @param {string} page
+ * @param {string} html
+ * @param {string} css
+ * @param {string} modals
+ * @param {string} [displayTemplates]
+ * @returns {SelectorCheckResult[]}
+ */
+export function collectPageSelectors(page, html, css, modals, displayTemplates = "") {
+  /** @type {SelectorCheckResult[]} */
+  const checks = [];
+  const dom = new JSDOM(html);
+  const {document: doc} = dom.window;
+  const upstream = `ext/${page}.html`;
+  /**
+   * @param {string} selector
+   * @param {number} actual
+   * @param {{exact?: number, min?: number, consumer: string, target?: string}} spec
+   */
+  const record = (selector, actual, spec) => {
+    const passed = spec.exact !== undefined ? actual === spec.exact : actual >= (spec.min ?? 1);
+    const expected = spec.exact !== undefined ? String(spec.exact) : `>= ${spec.min ?? 1}`;
+    checks.push({selector, expected, actual, passed, consumer: spec.consumer, upstream: spec.target ?? upstream});
+  };
+
+  try {
+    const links = doc.querySelectorAll('link[rel="stylesheet"]');
+    assert.equal(
+      links[links.length - 1]?.getAttribute("href"),
+      "zotero-" + page + ".css",
+      page + ": override must load last",
+    );
+
+    if (page === "settings") {
+      if (modals) appendTemplates(doc, modals, ["shared-modals-template", "settings-modals-template"]);
+      for (const id of BROWSER_ONLY_SECTIONS) {
+        const heading = doc.getElementById(id)?.closest(".heading-container");
+        const matched = heading && heading.nextElementSibling?.classList.contains("settings-group") ? 1 : 0;
+        record(`#${id} (.heading-container + .settings-group)`, matched, {
+          exact: 1,
+          consumer: "src/settings-visibility.js",
+        });
+      }
+      const clipboardWrapper = doc.getElementById("clipboard")?.closest(".heading-container")?.parentElement;
+      const clipboardMatched =
+        clipboardWrapper?.tagName === "DIV" && clipboardWrapper.nextElementSibling?.classList.contains("settings-group")
+          ? 1
+          : 0;
+      record("#clipboard (wrapper + .settings-group)", clipboardMatched, {
+        exact: 1,
+        consumer: "src/settings-visibility.js",
+      });
+      const shortcutsGroup = doc.getElementById("shortcuts")?.closest(".heading-container")?.nextElementSibling;
+      const shortcutsMatched =
+        shortcutsGroup?.classList.contains("settings-group") &&
+        shortcutsGroup.querySelector(":scope > .settings-item:first-child")
+          ? 1
+          : 0;
+      record("#shortcuts (> .settings-item:first-child)", shortcutsMatched, {
+        exact: 1,
+        consumer: "src/settings-visibility.js",
+      });
+      for (const [descendantSelector, ancestorSelector] of BROWSER_ONLY_CLOSEST_TARGETS) {
+        const nodes = [...doc.querySelectorAll(descendantSelector)];
+        const matched = nodes.filter((node) => node.closest(ancestorSelector)).length;
+        const ok = nodes.length > 0 && matched === nodes.length;
+        record(descendantSelector, ok ? matched : 0, {
+          min: 1,
+          consumer: "src/settings-visibility.js",
+        });
+      }
+      const outerCssHeader = doc.getElementById("custom-popup-outer-css")?.previousElementSibling;
+      record(
+        "#custom-popup-outer-css (.custom-popup-css-header)",
+        outerCssHeader?.classList.contains("custom-popup-css-header") ? 1 : 0,
+        {
+          exact: 1,
+          consumer: "src/settings-visibility.js",
+        },
+      );
+
+      hideBrowserOnlySettings(doc);
+
+      for (const selector of [
+        ".status-footer-container",
+        "#dictionary-import-file-input",
+        "#custom-popup-css",
+        "#dictionary-list",
+        "#language-select",
+        "#dictionary-import-modal",
+      ]) {
+        record(selector, doc.querySelectorAll(selector).length, {exact: 1, consumer: "src/settings.js"});
+      }
+    }
+
+    if (page === "popup") {
+      record("#dictionary-entries", doc.querySelectorAll("#dictionary-entries").length, {
+        exact: 1,
+        consumer: "src/popup.js",
+      });
+      if (displayTemplates) {
+        const templatesDom = new JSDOM(displayTemplates);
+        try {
+          const templatesDoc = templatesDom.window.document;
+          const allTemplates = [...templatesDoc.querySelectorAll("template")];
+          /** @param {string} selector */
+          const countInTemplates = (selector) =>
+            allTemplates.reduce((sum, tpl) => sum + tpl.content.querySelectorAll(selector).length, 0);
+          for (const selector of [".headword-term", '.action-button[data-action="save-note"]']) {
+            record(selector, countInTemplates(selector), {
+              min: 1,
+              consumer: "src/popup.js",
+              target: "ext/templates-display.html",
+            });
+          }
+        } finally {
+          templatesDom.window.close();
+        }
+      }
+    }
+
+    for (const selector of extractCssSelectors(css)) {
+      record(selector, doc.querySelectorAll(selector).length, {
+        min: 1,
+        consumer: `addon/zotero-${page}.css`,
+      });
+    }
+  } finally {
+    dom.window.close();
+  }
+  return checks;
+}
+
+/** @param {string} page @param {string} html @param {string} css @param {string} modals */
+export function checkPage(page, html, css, modals) {
+  const checks = collectPageSelectors(page, html, css, modals);
+  const failed = checks.filter((c) => !c.passed);
+  assert.equal(failed.length, 0, formatSelectorReport(checks));
+  return checks;
+}
+
+/** @param {Map<string,Buffer>} files @param {{verbose?: boolean}} [options] */
+export function verifySelectors(files, {verbose = false} = {}) {
+  /** @type {SelectorCheckResult[]} */
+  const checks = [];
+  for (const page of ["settings", "popup"]) {
+    const css = files.get(`zotero-${page}.css`)?.toString();
+    assert(css !== undefined, "Missing styles for " + page);
+    checks.push(
+      ...collectPageSelectors(
+        page,
+        files.get(`${page}.html`)?.toString() ?? "",
+        css,
+        files.get("templates-modals.html")?.toString() ?? "",
+        files.get("templates-display.html")?.toString() ?? "",
+      ),
+    );
+  }
+  const prefsXhtml = files.get("preferences.xhtml")?.toString();
+  if (prefsXhtml) {
+    const prefsDom = new JSDOM(
+      '<root xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul" xmlns:html="http://www.w3.org/1999/xhtml">' +
+        prefsXhtml +
+        "</root>",
+      {contentType: "application/xml"},
+    );
+    try {
+      const prefsDoc = prefsDom.window.document;
+      for (const id of [
+        "yomitan-prefpane",
+        "yomitan-prefs-status",
+        "yomitan-prefs-open-settings-btn",
+        "yomitan-prefs-open-dicts-btn",
+        "yomitan-prefs-open-legal-btn",
+      ]) {
+        const count = prefsDoc.querySelectorAll(`#${id}`).length;
+        checks.push({
+          selector: `#${id}`,
+          expected: "1",
+          actual: count,
+          passed: count === 1,
+          consumer: "addon/preferences.js",
+          upstream: "addon/preferences.xhtml",
+        });
+      }
+    } finally {
+      prefsDom.window.close();
+    }
+  }
+  const failed = checks.filter((c) => !c.passed);
+  if (verbose || failed.length > 0) {
+    console.log(formatSelectorReport(checks));
+  }
+  assert.equal(failed.length, 0, `${failed.length} DOM selector check(s) failed`);
+  console.log(`Verified ${checks.length} DOM selectors`);
+  return checks;
 }
 
 /** @param {Map<string,Buffer>} files */
-export async function verifyInterface(files) {
+export async function verifyCss(files) {
   await verifyInlineStyles();
   for (const page of ["settings", "popup"]) assert(files.has("zotero-" + page + ".css"), "Missing styles for " + page);
+  let count = 0;
+  for (const [name, bytes] of files) {
+    if (!name.endsWith(".css")) continue;
+    const vars = new Set();
+    if (name.startsWith("zotero-")) {
+      const page = name.slice(7, -4);
+      const html = files.get(page + ".html")?.toString() ?? "";
+      const dom = new JSDOM(html);
+      try {
+        const links = dom.window.document.querySelectorAll('link[rel="stylesheet"]');
+        assert.equal(links[links.length - 1]?.getAttribute("href"), name, page + ": override must load last");
+        for (const link of links) {
+          const sheet = files.get(link.getAttribute("href") ?? "");
+          if (sheet)
+            postcss.parse(sheet.toString()).walkDecls(/^--/, (d) => {
+              vars.add(d.prop);
+            });
+        }
+      } finally {
+        dom.window.close();
+      }
+    }
+    count += await checkCss(name, bytes.toString(), files, vars);
+  }
+  console.log(`Verified CSS resources and Gecko compatibility (${count} reviewed warnings)`);
+}
+
+/** @param {Map<string,Buffer>} files */
+export async function verifyAccessibility(files) {
   const validate = new HtmlValidate({
     rules: {
       "no-dup-id": "error",
@@ -110,30 +377,6 @@ export async function verifyInterface(files) {
       "no-implicit-close": "error",
     },
   });
-  let count = 0;
-  for (const [name, bytes] of files) {
-    if (!name.endsWith(".css")) continue;
-    const vars = new Set();
-    if (name.startsWith("zotero-")) {
-      const page = name.slice(7, -4);
-      const doc = checkPage(
-        page,
-        files.get(page + ".html")?.toString() ?? "",
-        bytes.toString(),
-        files.get("templates-modals.html")?.toString() ?? "",
-      );
-      for (const link of doc.querySelectorAll('link[rel="stylesheet"]')) {
-        const sheet = files.get(link.getAttribute("href") ?? "");
-        if (sheet)
-          postcss.parse(sheet.toString()).walkDecls(/^--/, (d) => {
-            vars.add(d.prop);
-          });
-      }
-      doc.defaultView?.close();
-    }
-    count += await checkCss(name, bytes.toString(), files, vars);
-  }
-  console.log(`Verified CSS resources, Gecko compatibility (${count} reviewed warnings) and DOM selectors`);
   for (const page of ["settings", "popup", "background", "template-renderer"]) {
     const html = files.get(page + ".html")?.toString() ?? "";
     const report = await validate.validateString(html);
@@ -147,31 +390,41 @@ export async function verifyInterface(files) {
           .join(", "),
     );
     const {window} = new JSDOM(html);
-    const results = await axe.run(window.document.documentElement, {
-      runOnly: {
-        type: "rule",
-        values: [
-          "html-has-lang",
-          "html-lang-valid",
-          "document-title",
-          "aria-valid-attr",
-          "aria-valid-attr-value",
-          "aria-roles",
-          "tabindex",
-        ],
-      },
-    });
-    assert(
-      results.passes.some((rule) => rule.id === "document-title"),
-      page + ": title audit did not pass",
-    );
-    assert(
-      !results.violations.length,
-      page + ": " + results.violations.map((v) => v.id + " " + v.nodes[0].target).join(", "),
-    );
-    window.close();
+    try {
+      const results = await axe.run(window.document.documentElement, {
+        runOnly: {
+          type: "rule",
+          values: [
+            "html-has-lang",
+            "html-lang-valid",
+            "document-title",
+            "aria-valid-attr",
+            "aria-valid-attr-value",
+            "aria-roles",
+            "tabindex",
+          ],
+        },
+      });
+      assert(
+        results.passes.some((rule) => rule.id === "document-title"),
+        page + ": title audit did not pass",
+      );
+      assert(
+        !results.violations.length,
+        page + ": " + results.violations.map((v) => v.id + " " + v.nodes[0].target).join(", "),
+      );
+    } finally {
+      window.close();
+    }
   }
   console.log("Verified HTML and static axe accessibility rules");
+}
+
+/** @param {Map<string,Buffer>} files */
+export async function verifyInterface(files) {
+  await verifyCss(files);
+  verifySelectors(files);
+  await verifyAccessibility(files);
 }
 
 /** @param {string} file @param {string} source */

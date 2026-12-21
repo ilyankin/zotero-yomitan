@@ -46,17 +46,30 @@ function messages(source, locale) {
   return result;
 }
 
-/** @param {(path:string)=>string} read @param {boolean} [release] @param {string[]} [hostSources] */
-export function verifyAddon(read, release = false, hostSources = collectHostSources()) {
+/** @param {(path:string)=>string} read @param {boolean} [release] @param {string[]} [hostSources] @param {string} [releaseTag] */
+export function verifyAddon(
+  read,
+  release = false,
+  hostSources = collectHostSources(),
+  releaseTag = process.env.RELEASE_TAG || "",
+) {
   const manifest = JSON.parse(read("manifest.json"));
   const app = manifest.applications.zotero;
   const hostCode = hostSources.join("\n");
   assert.equal(manifest.manifest_version, 2);
   assert.match(manifest.version, /^\d+(?:\.\d+){1,3}$/);
+  assert.match(String(app.strict_min_version || ""), /^\d+(?:\.\d+){1,3}$/, "Invalid strict_min_version");
+  assert.match(String(app.strict_max_version || ""), /^\d+(?:\.\d+|\.\*)+$/, "Invalid strict_max_version");
   assert.ok(
     app.id && app.id === hostCode.match(/(?:export )?const PLUGIN_ID = "([^"]+)"/)?.[1],
     "Manifest ID differs from bootstrap host constants",
   );
+  if (release) {
+    assert(!/\.local$/i.test(app.id), "Placeholder .local plugin ID cannot be used in release builds");
+    if (releaseTag) {
+      assert.equal(releaseTag.replace(/^v/i, ""), manifest.version, "Release tag does not match manifest version");
+    }
+  }
   const url = new URL(app.update_url);
   assert(
     url.protocol === "https:" && !(release && /(?:^|\.)invalid\.?$/i.test(url.hostname)),

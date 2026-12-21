@@ -1,10 +1,30 @@
+export const BROWSER_ONLY_SECTIONS = /** @type {const} */ (["window", "accessibility", "security"]);
+
+/** @type {ReadonlyArray<readonly [string, string]>} */
+export const BROWSER_ONLY_CLOSEST_TARGETS = [
+  ['[data-permissions-setting="general.enableYomitanApi"]', ".settings-item"],
+  ['[data-permissions-setting="parsing.enableMecabParser"]', ".settings-item"],
+  ['[data-setting="general.showGuide"]', ".settings-item"],
+  ["#storage-refresh", ".settings-item"],
+  ["#storage-persistent-checkbox", ".settings-item"],
+  ['[data-setting="scanning.normalizeCssZoom"]', ".settings-item"],
+  ['[data-setting="scanning.enableOnSearchPage"]', ".settings-item"],
+  ["#nested-popups-enabled", ".settings-item"],
+  ['[data-setting="general.showIframePopupsInRootFrame"]', ".settings-item"],
+  ['[data-setting="general.popupOuterTheme"]', ".settings-item-group-item"],
+  ['[data-setting="general.popupScaleRelativeToPageZoom"]', ".settings-item-children-group"],
+  ['[data-setting$=".onSearchPages"]', ".input-prevention-option-list-item"],
+  ['[data-setting$=".onSearchQuery"]', ".input-prevention-option-list-item"],
+  ['[data-setting^="scanning.preventBackForward"]', ".input-prevention-option-list"],
+];
+
 /** @param {Document} doc @param {(selector:string)=>void} [missing] */
 export function hideBrowserOnlySettings(doc, missing) {
   /** @param {Element|null|undefined} el */
   const hide = (el) => el?.classList?.add("zotero-hidden");
 
   // Entire browser-only sections: Search Window, Accessibility, Security
-  for (const id of ["window", "accessibility", "security"]) {
+  for (const id of BROWSER_ONLY_SECTIONS) {
     const heading = doc.getElementById(id)?.closest(".heading-container");
     if (!heading || !heading.nextElementSibling?.classList.contains("settings-group")) missing?.("#" + id);
     hide(heading);
@@ -30,23 +50,7 @@ export function hideBrowserOnlySettings(doc, missing) {
   }
 
   // Individual browser-only settings rows and modal items
-  const closestTargets = [
-    ['[data-permissions-setting="general.enableYomitanApi"]', ".settings-item"],
-    ['[data-permissions-setting="parsing.enableMecabParser"]', ".settings-item"],
-    ['[data-setting="general.showGuide"]', ".settings-item"],
-    ["#storage-refresh", ".settings-item"],
-    ["#storage-persistent-checkbox", ".settings-item"],
-    ['[data-setting="scanning.normalizeCssZoom"]', ".settings-item"],
-    ['[data-setting="scanning.enableOnSearchPage"]', ".settings-item"],
-    ["#nested-popups-enabled", ".settings-item"],
-    ['[data-setting="general.showIframePopupsInRootFrame"]', ".settings-item"],
-    ['[data-setting="general.popupOuterTheme"]', ".settings-item-group-item"],
-    ['[data-setting="general.popupScaleRelativeToPageZoom"]', ".settings-item-children-group"],
-    ['[data-setting$=".onSearchPages"]', ".input-prevention-option-list-item"],
-    ['[data-setting$=".onSearchQuery"]', ".input-prevention-option-list-item"],
-    ['[data-setting^="scanning.preventBackForward"]', ".input-prevention-option-list"],
-  ];
-  for (const [descendantSelector, ancestorSelector] of closestTargets) {
+  for (const [descendantSelector, ancestorSelector] of BROWSER_ONLY_CLOSEST_TARGETS) {
     const nodes = doc.querySelectorAll(descendantSelector);
     if (!nodes.length) missing?.(descendantSelector);
     for (const node of nodes) {
