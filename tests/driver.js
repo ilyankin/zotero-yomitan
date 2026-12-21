@@ -378,6 +378,208 @@ async function testPdf(mainWin, doc) {
   return {pdfHoverTerm, pdfHighlightCount, pdfSelectionTerm, pdfDeepLink, pdfDocTitle, toolbarHasSvgIcon};
 }
 
+async function testVerticalEpub(mainWin, doc) {
+  const reader = await openAttachmentReader(mainWin, FIXTURE_VERTICAL_EPUB);
+  const target = await waitFor(
+    () => {
+      const wins = Zotero.Yomitan._collectAllSubWindows(reader._iframeWindow);
+      for (const cw of wins) {
+        try {
+          const pRuby = cw?.document?.getElementById("p-ruby");
+          const handle = Zotero.Yomitan.getReaderHandle(cw);
+          if (pRuby && handle) return {win: cw, handle};
+        } catch {}
+      }
+      return null;
+    },
+    15000,
+    100,
+    "vertical EPUB chapter iframe with Yomitan scanner",
+  );
+  const {win: epubWin, handle} = target;
+  const pRuby = epubWin.document.getElementById("p-ruby");
+  const verticalWritingMode = epubWin.getComputedStyle(pRuby).writingMode;
+
+  // 1. Furigana (<ruby>内容<rt>ないよう</rt></ruby>) lookup in vertical-rl mode
+  const rubyBaseText = pRuby.querySelector("ruby").firstChild;
+  const rRuby = epubWin.document.createRange();
+  rRuby.setStart(rubyBaseText, 0);
+  rRuby.setEnd(rubyBaseText, 1);
+  const rectRuby = rRuby.getBoundingClientRect();
+  handle.scanAt(rectRuby.left + rectRuby.width / 2, rectRuby.top + rectRuby.height / 2);
+  const verticalRubyTerm = await waitFor(
+    () => {
+      const hw = getFirstHeadwordText(getPopupFrame(doc)?.contentDocument);
+      return hw === "内容" ? hw : null;
+    },
+    10000,
+    80,
+    "vertical EPUB ruby lookup for 内容",
+  );
+
+  // 2. Word split across two <span> elements: <span id="s1">打ち</span><span id="s2">込んでいた。</span>
+  const s1 = epubWin.document.getElementById("s1");
+  const rSplit = epubWin.document.createRange();
+  rSplit.setStart(s1.firstChild, 0);
+  rSplit.setEnd(s1.firstChild, 1);
+  const rectSplit = rSplit.getBoundingClientRect();
+  handle.scanAt(rectSplit.left + rectSplit.width / 2, rectSplit.top + rectSplit.height / 2);
+  const verticalSplitSpanTerm = await waitFor(
+    () => {
+      const hw = getFirstHeadwordText(getPopupFrame(doc)?.contentDocument);
+      return hw === "打ち込む" ? hw : null;
+    },
+    10000,
+    80,
+    "vertical EPUB split-span lookup for 打ち込む",
+  );
+
+  // 3. Dynamic font-size change followed by fresh scan
+  Zotero.Yomitan.hidePopupForWindow(mainWin);
+  epubWin.document.body.style.fontSize = "36px";
+  await sleep(120);
+  const rectResized = rSplit.getBoundingClientRect();
+  handle.scanAt(rectResized.left + rectResized.width / 2, rectResized.top + rectResized.height / 2);
+  const verticalResizedTerm = await waitFor(
+    () => {
+      const hw = getFirstHeadwordText(getPopupFrame(doc)?.contentDocument);
+      return hw === "打ち込む" ? hw : null;
+    },
+    10000,
+    80,
+    "vertical EPUB resized lookup for 打ち込む",
+  );
+
+  Zotero.Yomitan.hidePopupForWindow(mainWin);
+  return {verticalWritingMode, verticalRubyTerm, verticalSplitSpanTerm, verticalResizedTerm};
+}
+
+async function testPdfEdgeCases(mainWin, doc) {
+  // 1. 90-degree rotated PDF
+  const rotatedReader = await openAttachmentReader(mainWin, FIXTURE_ROTATED_PDF);
+  const rotTarget = await waitFor(
+    () => {
+      const wins = Zotero.Yomitan._collectAllSubWindows(rotatedReader._iframeWindow);
+      for (const w of wins) {
+        const handle = Zotero.Yomitan.getReaderHandle(w);
+        if (!handle) continue;
+        for (const span of w.document.querySelectorAll(".textLayer span")) {
+          if (span.textContent && span.textContent.includes("English")) {
+            const rect = span.getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) return {win: w, span, handle};
+          }
+        }
+      }
+      return null;
+    },
+    20000,
+    120,
+    "rotated PDF textLayer with Yomitan scanner",
+  );
+  const rotNode = rotTarget.span.firstChild;
+  const idx = rotNode.nodeValue.indexOf("English");
+  const rRot = rotTarget.win.document.createRange();
+  rRot.setStart(rotNode, idx);
+  rRot.setEnd(rotNode, idx + 1);
+  const rectRot = rRot.getBoundingClientRect();
+  rotTarget.handle.scanAt(rectRot.left + rectRot.width / 2, rectRot.top + rectRot.height / 2);
+  const rotatedPdfTerm = await waitFor(
+    () => {
+      const hw = getFirstHeadwordText(getPopupFrame(doc)?.contentDocument);
+      return hw === "English" ? hw : null;
+    },
+    10000,
+    80,
+    "rotated PDF lookup for English",
+  );
+  Zotero.Yomitan.hidePopupForWindow(mainWin);
+
+  // 2. PDF without a text layer (vector/image only) -> scanner attaches cleanly with zero errors/highlights
+  const emptyReader = await openAttachmentReader(mainWin, FIXTURE_EMPTY_PDF);
+  const emptyTarget = await waitFor(
+    () => {
+      const wins = Zotero.Yomitan._collectAllSubWindows(emptyReader._iframeWindow);
+      for (const w of wins) {
+        const handle = Zotero.Yomitan.getReaderHandle(w);
+        if (handle && w.document.querySelector(".page, canvas")) return {win: w, handle};
+      }
+      return null;
+    },
+    15000,
+    100,
+    "empty PDF viewer with Yomitan scanner",
+  );
+  emptyTarget.handle.scanAt(200, 200);
+  await sleep(250);
+  const emptyPdfErrors = emptyTarget.handle.debugState.errors.length;
+  const emptyPdfHighlights = emptyTarget.win.document.querySelectorAll(".yomitan-zotero-highlight-box").length;
+  return {rotatedPdfTerm, emptyPdfErrors, emptyPdfHighlights};
+}
+
+async function testSnapshot(mainWin, doc) {
+  const reader = await openAttachmentReader(mainWin, FIXTURE_SNAPSHOT);
+  const snapshotReaderType = reader.type;
+  const target = await waitFor(
+    () => {
+      const wins = Zotero.Yomitan._collectAllSubWindows(reader._iframeWindow);
+      for (const cw of wins) {
+        try {
+          const p1 = cw?.document?.getElementById("snap-p1");
+          const handle = Zotero.Yomitan.getReaderHandle(cw);
+          if (p1 && handle) return {win: cw, handle};
+        } catch {}
+      }
+      return null;
+    },
+    15000,
+    100,
+    "Snapshot iframe with Yomitan scanner",
+  );
+  const {win: snapWin, handle} = target;
+
+  // 1. Shift+Hover across split spans inside nested article/badge
+  const s1 = snapWin.document.getElementById("snap-s1");
+  const r1 = snapWin.document.createRange();
+  r1.setStart(s1.firstChild, 0);
+  r1.setEnd(s1.firstChild, 1);
+  const rect1 = r1.getBoundingClientRect();
+  handle.scanAt(rect1.left + rect1.width / 2, rect1.top + rect1.height / 2);
+  const snapshotHoverTerm = await waitFor(
+    () => {
+      const hw = getFirstHeadwordText(getPopupFrame(doc)?.contentDocument);
+      return hw === "打ち込む" ? hw : null;
+    },
+    10000,
+    80,
+    "Snapshot Shift+Hover lookup for 打ち込む",
+  );
+  const snapshotHighlightCount = snapWin.document.querySelectorAll(".yomitan-zotero-highlight-box").length;
+
+  // 2. Selection lookup on <ruby>内容<rt>ないよう</rt></ruby>
+  const p2 = snapWin.document.getElementById("snap-p2");
+  const rubyBase = p2.querySelector("ruby").firstChild;
+  const sel = snapWin.getSelection();
+  sel.removeAllRanges();
+  const r2 = snapWin.document.createRange();
+  r2.setStart(rubyBase, 0);
+  r2.setEnd(rubyBase, 2);
+  sel.addRange(r2);
+  handle.lookupCurrentSelection();
+  const snapshotSelectionTerm = await waitFor(
+    () => {
+      const hw = getFirstHeadwordText(getPopupFrame(doc)?.contentDocument);
+      return hw === "内容" ? hw : null;
+    },
+    10000,
+    80,
+    "Snapshot selection lookup for 内容",
+  );
+  const snapPopupWin = getPopupFrame(doc)?.contentWindow;
+  const snapshotDeepLink = String(snapPopupWin?.__yomitanPopup?.display?._history?.state?.url || "");
+  Zotero.Yomitan.hidePopupForWindow(mainWin);
+  return {snapshotReaderType, snapshotHoverTerm, snapshotHighlightCount, snapshotSelectionTerm, snapshotDeepLink};
+}
+
 async function verifyTranslator(backend, win) {
   const translator = backend._translator;
   const results = [];
@@ -466,6 +668,52 @@ async function cyclePlugin(win) {
       50,
       "settings reopened from restored toolbar",
     );
+
+    // Switch back to an open EPUB/Snapshot reader tab and verify scanning + popup lookup work after live re-enable.
+    const liveReader = (Zotero.Reader._readers || []).find((r) => r.type === "epub" || r.type === "snapshot");
+    const targetTabId =
+      (liveReader && win.Zotero_Tabs?.getTabIDByItemID?.(liveReader.itemID)) ||
+      liveReader?.tabID ||
+      (win.Zotero_Tabs?._tabs || []).find((t) => t.type === "reader")?.id ||
+      null;
+    if (targetTabId && win.Zotero_Tabs?.select) {
+      win.Zotero_Tabs.select(targetTabId);
+    }
+    const liveReaderTarget = await waitFor(
+      () => {
+        for (const r of Zotero.Reader._readers || []) {
+          for (const cw of Zotero.Yomitan._collectAllSubWindows(r._iframeWindow)) {
+            try {
+              const targetEl = cw?.document?.querySelector("#p1, #s1, #snap-s1");
+              const handle = Zotero.Yomitan.getReaderHandle(cw);
+              if (targetEl && handle) {
+                const rCheck = targetEl.getBoundingClientRect();
+                if (rCheck.width > 0 && rCheck.height > 0) return {win: cw, targetEl, handle};
+              }
+            } catch {}
+          }
+        }
+        return null;
+      },
+      10000,
+      80,
+      "reattached reader handle after re-enable",
+    );
+    const range = liveReaderTarget.win.document.createRange();
+    range.setStart(liveReaderTarget.targetEl.firstChild, 0);
+    range.setEnd(liveReaderTarget.targetEl.firstChild, 1);
+    const rect = range.getBoundingClientRect();
+    liveReaderTarget.handle.scanAt(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    await waitFor(
+      () => getFirstHeadwordText(getPopupFrame(win.document)?.contentDocument) === "打ち込む",
+      10000,
+      80,
+      "reader lookup after live re-enable",
+    );
+    if (liveReaderTarget.win.document.querySelectorAll("#yomitan-zotero-highlight-layer").length !== 1) {
+      throw new Error("Duplicate highlight layers after live re-enable");
+    }
+    Zotero.Yomitan.hidePopupForWindow(win);
   }
   return true;
 }
@@ -523,13 +771,14 @@ async function exercise() {
     const timings = await verifyTranslator(backend, mainWin);
     const frame = getPopupFrame(doc);
     const contextCount = Zotero.Yomitan._contexts.size;
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 25; i++) {
       await Zotero.Yomitan.lookupTextInPopup(mainWin, i % 2 ? "打ち込んでいた。" : "内容", {
         left: 100,
         top: 100,
         right: 160,
         bottom: 130,
       });
+      if (i % 5 === 4) Zotero.Yomitan.hidePopupForWindow(mainWin);
     }
     if (
       frame !== getPopupFrame(doc) ||
@@ -682,6 +931,23 @@ async function exercise() {
   await ankiTemplates._validate(ankiTemplates._renderResult, "{expression}", true, false);
   const templateRendererReady = ankiTemplates._renderResult.textContent.trim() === "打ち込む";
 
+  // Run differential Anki Handlebars template parity corpus through live template-renderer.html iframe.
+  const templateRendererProxy = ankiTemplates._ankiNoteBuilder._templateRenderer;
+  const templateParityResults = [];
+  for (const item of templateCorpus.cases) {
+    const renderData = {
+      ...templateCorpus.data,
+      marker: item.marker,
+      commonData: {
+        ...templateCorpus.data.commonData,
+        dictionaryStylesMap: new settingsWin.Map(),
+      },
+    };
+    const {result} = await templateRendererProxy.render(item.template, renderData, "ankiNote");
+    templateParityResults.push({name: item.name, result});
+  }
+  await IOUtils.writeJSON(PathUtils.join(EXPECTED_PROFILE, "templates.json"), templateParityResults);
+
   // Verify browser-only sections & controls stay hidden even in Advanced mode.
   const advCheckbox = settingsWin.document.getElementById("advanced-checkbox");
   advCheckbox.click();
@@ -795,6 +1061,11 @@ async function exercise() {
 
   // Test PDF Shift+Hover, Highlight, and Selected text lookup.
   const pdfRes = await testPdf(mainWin, doc);
+
+  // Test Japanese vertical-rl EPUB (<ruby>, split <span>, dynamic font size), rotated/empty PDF, and HTML Snapshot.
+  const verticalEpubRes = await testVerticalEpub(mainWin, doc);
+  const pdfEdgeRes = await testPdfEdgeCases(mainWin, doc);
+  const snapshotRes = await testSnapshot(mainWin, doc);
 
   // Verify Anki screenshot capture adapter works on the active Zotero reader.
   const screenshotDataUrl = await Zotero.Yomitan.captureScreenshot("png", 90);
@@ -1078,6 +1349,9 @@ async function exercise() {
     contextMenuEnabledDefault,
     ...epubRes,
     ...pdfRes,
+    ...verticalEpubRes,
+    ...pdfEdgeRes,
+    ...snapshotRes,
   });
 }
 

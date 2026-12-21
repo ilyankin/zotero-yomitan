@@ -6,7 +6,7 @@ import http from "node:http";
 import {join, resolve} from "node:path";
 
 import {compareScreenshots} from "./visual.mjs";
-import {prepareCorpus, verifyParity} from "./parity.mjs";
+import {prepareCorpus, verifyParity, verifyTemplateParity} from "./parity.mjs";
 
 const zipBin = existsSync("/usr/bin/zip") ? "/usr/bin/zip" : "zip";
 
@@ -28,13 +28,14 @@ async function removeTestWorkspace(dir) {
 
 const zoteroBin = resolveZoteroBin();
 
-function createMinimalPdf(text) {
+function createMinimalPdf(text, {rotate = 0, empty = false} = {}) {
   const escaped = text.replace(/([\\()])/g, "\\$1");
-  const stream = `BT\n/F1 24 Tf\n72 720 Td\n(${escaped}) Tj\nET\n`;
+  const stream = empty ? "100 100 200 200 re f\n" : `BT\n/F1 24 Tf\n72 720 Td\n(${escaped}) Tj\nET\n`;
+  const rotateEntry = rotate ? ` /Rotate ${rotate}` : "";
   const objects = [
     "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
     "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
-    "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n",
+    `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792]${rotateEntry} /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n`,
     "4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
     `5 0 obj\n<< /Length ${Buffer.byteLength(stream, "utf8")} >>\nstream\n${stream}endstream\nendobj\n`,
   ];
@@ -52,6 +53,106 @@ function createMinimalPdf(text) {
   }
   pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`;
   return Buffer.from(pdf, "utf8");
+}
+
+async function createVerticalJapaneseEpub(outPath, workDir) {
+  const epubDir = join(workDir, "epub-vertical-src");
+  await mkdir(join(epubDir, "META-INF"), {recursive: true});
+  await mkdir(join(epubDir, "OEBPS"), {recursive: true});
+  await writeFile(join(epubDir, "mimetype"), "application/epub+zip");
+  await writeFile(
+    join(epubDir, "META-INF", "container.xml"),
+    `<?xml version="1.0" encoding="UTF-8"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles>
+    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+  </rootfiles>
+</container>`,
+  );
+  await writeFile(
+    join(epubDir, "OEBPS", "content.opf"),
+    `<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="uid">urn:uuid:yomitan-zotero-vertical-epub</dc:identifier>
+    <dc:title>縦書きテスト書籍</dc:title>
+    <dc:language>ja</dc:language>
+    <meta property="dcterms:modified">2026-12-22T00:00:00Z</meta>
+  </metadata>
+  <manifest>
+    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+    <item id="ch1" href="chapter1.xhtml" media-type="application/xhtml+xml"/>
+    <item id="ch2" href="chapter2.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine page-progression-direction="rtl">
+    <itemref idref="ch1"/>
+    <itemref idref="ch2"/>
+  </spine>
+</package>`,
+  );
+  await writeFile(
+    join(epubDir, "OEBPS", "nav.xhtml"),
+    `<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="ja">
+<head><title>目次</title></head>
+<body><nav epub:type="toc"><ol><li><a href="chapter1.xhtml">第一章</a></li><li><a href="chapter2.xhtml">第二章</a></li></ol></nav></body>
+</html>`,
+  );
+  await writeFile(
+    join(epubDir, "OEBPS", "chapter1.xhtml"),
+    `<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="ja" style="writing-mode: vertical-rl;">
+<head>
+  <meta charset="utf-8"/>
+  <title>第一章</title>
+  <style>
+    html, body { writing-mode: vertical-rl; font-size: 26px; line-height: 2; padding: 24px; }
+    .inline-latin { writing-mode: horizontal-tb; display: inline-block; }
+  </style>
+</head>
+<body>
+  <p id="p-ruby"><ruby>内容<rt>ないよう</rt></ruby>を読む。</p>
+  <p id="p-split"><span id="s1">打ち</span><span id="s2">込んでいた。</span></p>
+  <p id="p-mixed">英語は<span id="s-en" class="inline-latin">English</span>です。</p>
+</body>
+</html>`,
+  );
+  await writeFile(
+    join(epubDir, "OEBPS", "chapter2.xhtml"),
+    `<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="ja" style="writing-mode: vertical-rl;">
+<head><meta charset="utf-8"/><title>第二章</title></head>
+<body><p id="ch2-p1">内容を読む。</p></body>
+</html>`,
+  );
+  execFileSync(zipBin, ["-q", "-0", "-X", outPath, "mimetype"], {cwd: epubDir});
+  execFileSync(zipBin, ["-q", "-r", "-u", outPath, "META-INF", "OEBPS"], {cwd: epubDir});
+}
+
+async function createSnapshotHtml(outPath) {
+  await writeFile(
+    outPath,
+    `<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <title>Yomitan Snapshot Test</title>
+  <style>
+    body { font-size: 24px; line-height: 1.8; padding: 24px; color: #111; background: #fff; }
+    .article { max-width: 720px; }
+    .badge { display: inline-block; padding: 2px 6px; border: 1px solid #ccc; }
+  </style>
+</head>
+<body>
+  <article class="article">
+    <h1><a href="https://example.org/article">日本語スナップショット</a></h1>
+    <p id="snap-p1"><span class="badge"><span id="snap-s1">打ち</span><span id="snap-s2">込んでいた。</span></span></p>
+    <p id="snap-p2"><ruby>内容<rt>ないよう</rt></ruby>を読む。</p>
+  </article>
+</body>
+</html>`,
+    "utf8",
+  );
 }
 
 async function createMinimalEpub(outPath, workDir) {
@@ -127,8 +228,16 @@ execFileSync(zipBin, ["-q", "-r", dictZipPath, "."], {
 });
 const pdfPath = join(fixturesDir, "sample.pdf");
 await writeFile(pdfPath, createMinimalPdf("English language"));
+const rotatedPdfPath = join(fixturesDir, "rotated.pdf");
+await writeFile(rotatedPdfPath, createMinimalPdf("English language", {rotate: 90}));
+const emptyPdfPath = join(fixturesDir, "no-text.pdf");
+await writeFile(emptyPdfPath, createMinimalPdf("", {empty: true}));
 const epubPath = join(fixturesDir, "sample.epub");
 await createMinimalEpub(epubPath, fixturesDir);
+const verticalEpubPath = join(fixturesDir, "vertical.epub");
+await createVerticalJapaneseEpub(verticalEpubPath, fixturesDir);
+const snapshotPath = join(fixturesDir, "sample-snapshot.html");
+await createSnapshotHtml(snapshotPath);
 
 const manifest = JSON.parse(await readFile("addon/manifest.json", "utf8"));
 await cp("dist/zotero-yomitan.xpi", join(extensions, `${manifest.applications.zotero.id}.xpi`));
@@ -389,7 +498,11 @@ await writeFile(
     `const EXPECTED_DATA = ${JSON.stringify(data)};`,
     `const FIXTURE_DICT_ZIP = ${JSON.stringify(dictZipPath)};`,
     `const FIXTURE_PDF = ${JSON.stringify(pdfPath)};`,
+    `const FIXTURE_ROTATED_PDF = ${JSON.stringify(rotatedPdfPath)};`,
+    `const FIXTURE_EMPTY_PDF = ${JSON.stringify(emptyPdfPath)};`,
     `const FIXTURE_EPUB = ${JSON.stringify(epubPath)};`,
+    `const FIXTURE_VERTICAL_EPUB = ${JSON.stringify(verticalEpubPath)};`,
+    `const FIXTURE_SNAPSHOT = ${JSON.stringify(snapshotPath)};`,
     `const MOCK_HTTP_BASE = ${JSON.stringify(mockHttpBase)};`,
     "const structuredClone = (value) => Zotero.getMainWindow().structuredClone(value);",
     await prepareCorpus(),
@@ -462,7 +575,7 @@ async function launch(phase) {
       }
     }
   });
-  const timeout = setTimeout(() => proc.kill("SIGTERM"), 60000);
+  const timeout = setTimeout(() => proc.kill("SIGTERM"), 90000);
   const {code, signal} = await new Promise((res, rej) => {
     proc.on("error", rej);
     proc.on("exit", (exitCode, exitSignal) => res({code: exitCode, signal: exitSignal}));
@@ -732,6 +845,26 @@ try {
   );
   assert.ok(first.pdfDocTitle.length > 0, "Expected real document title for PDF");
   assert.equal(first.toolbarHasSvgIcon, true, "Expected reader toolbar button to use yomitan-icon.svg");
+  assert.equal(first.verticalWritingMode, "vertical-rl", "Expected vertical-rl writing mode in vertical EPUB");
+  assert.equal(first.verticalRubyTerm, "内容", "Expected lookup through <ruby>/<rt> furigana in vertical EPUB");
+  assert.equal(
+    first.verticalSplitSpanTerm,
+    "打ち込む",
+    "Expected lookup across split <span> elements in vertical EPUB",
+  );
+  assert.equal(first.verticalResizedTerm, "打ち込む", "Expected lookup to keep working after dynamic font-size change");
+  assert.equal(first.rotatedPdfTerm, "English", "Expected lookup on 90-degree rotated PDF");
+  assert.equal(first.emptyPdfErrors, 0, "Expected zero scanner errors on PDF without text layer");
+  assert.equal(first.emptyPdfHighlights, 0, "Expected zero highlight boxes on PDF without text layer");
+  assert.equal(first.snapshotReaderType, "snapshot", "Expected HTML fixture to open in Zotero Snapshot reader");
+  assert.equal(first.snapshotHoverTerm, "打ち込む", "Expected Shift+Hover lookup across spans in Snapshot reader");
+  assert.ok(first.snapshotHighlightCount > 0, "Expected highlight box on Snapshot Shift+Hover");
+  assert.equal(first.snapshotSelectionTerm, "内容", "Expected selection lookup in Snapshot reader");
+  assert.ok(
+    /^zotero:\/\/select\/library\/items\/[A-Z0-9]+$/i.test(first.snapshotDeepLink),
+    `Expected Zotero select deep-link for Snapshot, got: ${first.snapshotDeepLink}`,
+  );
+  await verifyTemplateParity(JSON.parse(await readFile(join(profile, "templates.json"), "utf8")));
 
   const second = await launch("second");
   assert.notEqual(first.pid, second.pid);
