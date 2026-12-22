@@ -32,6 +32,11 @@
   }
 }
 
+.content-left {
+  background-color: var(--zotero-sidebar-background, transparent);
+  border-right: 1px solid var(--zotero-sidebar-border, transparent);
+}
+
 .content-center {
   flex: 1 1 auto;
   margin-left: auto;
