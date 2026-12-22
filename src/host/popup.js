@@ -12,6 +12,7 @@ import {isDeadObject, isWindowAlive} from "./platform.js";
  *   height: number,
  *   lastAnchorRect: import("../../types/runtime.js").AnchorRect | null,
  *   lastLayout: import("../../types/runtime.js").PopupLayoutOptions,
+ *   lastPanelBounds: {x: number, y: number, width: number, height: number} | null,
  *   cleanupListeners?: () => void,
  *   onUnload?: () => void,
  * }} PopupEntry
@@ -152,10 +153,30 @@ export class PopupManager {
       event.stopPropagation();
       this.hidePopupForWindow(hostWindow);
     };
-    const onHostPointerDown = (/** @type {Event} */ event) => {
+    const onHostPointerDown = (/** @type {PointerEvent} */ event) => {
       if (panel.state !== "open") return;
+      const frameDoc = frame.contentWindow?.document;
+      if (frameDoc?.documentElement?.dataset?.isResizing === "true") return;
       const target = /** @type {Node | null} */ (event.target);
-      if (target && typeof target.nodeType === "number" && panel.contains(target)) return;
+      if (
+        target &&
+        typeof target.nodeType === "number" &&
+        (panel.contains(target) || (frameDoc && target.ownerDocument === frameDoc))
+      ) {
+        return;
+      }
+      const bounds = entry?.lastPanelBounds;
+      if (
+        bounds &&
+        typeof event.screenX === "number" &&
+        typeof event.screenY === "number" &&
+        event.screenX >= bounds.x - 6 &&
+        event.screenX <= bounds.x + bounds.width + 6 &&
+        event.screenY >= bounds.y - 6 &&
+        event.screenY <= bounds.y + bounds.height + 6
+      ) {
+        return;
+      }
       this.hidePopupForWindow(hostWindow);
     };
     const onHostTabSelect = () => {
@@ -184,6 +205,7 @@ export class PopupManager {
       height: 340,
       lastAnchorRect: null,
       lastLayout: {},
+      lastPanelBounds: null,
       cleanupListeners,
     };
     this._popupByWindow.set(hostWindow, entry);
@@ -231,6 +253,7 @@ export class PopupManager {
     });
     frame.style.width = `${width}px`;
     frame.style.height = `${height}px`;
+    entry.lastPanelBounds = {x, y, width, height};
 
     if (panel.state === "open") {
       panel.moveTo(x, y);

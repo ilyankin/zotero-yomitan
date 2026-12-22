@@ -150,8 +150,10 @@ describe("PopupManager", () => {
     assert.equal(fake.panel.state, "open");
     assert.equal(fake.panel.style.colorScheme, "dark");
 
-    // Pointerdown inside panel does not hide it
+    // Pointerdown inside panel or within panel screen bounds (e.g. rounded corner) does not hide it
     fake.winEvents.dispatch("pointerdown", {target: fake.panel}, true);
+    assert.equal(fake.panel.state, "open");
+    fake.winEvents.dispatch("pointerdown", {target: {nodeType: 1}, screenX: 102, screenY: 132}, true);
     assert.equal(fake.panel.state, "open");
 
     // Escape on hostWindow closes popup and prevents default

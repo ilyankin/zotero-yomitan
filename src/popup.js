@@ -106,7 +106,70 @@ async function init() {
   void displayProfileSelection.prepare();
 
   const displayResizer = new DisplayResizer(display);
-  displayResizer.prepare();
+  if (isEmbeddedPreview) {
+    displayResizer.prepare();
+  } else {
+    const resizerHandle = document.querySelector("#frame-resizer-handle");
+    if (resizerHandle) {
+      /** @type {number | null} */
+      let activePointerId = null;
+      let startScreenX = 0;
+      let startScreenY = 0;
+      let startWidth = 440;
+      let startHeight = 340;
+
+      const stopResize = () => {
+        if (activePointerId === null) return;
+        const pointerId = activePointerId;
+        activePointerId = null;
+        delete document.documentElement.dataset.isResizing;
+        try {
+          if (resizerHandle.hasPointerCapture?.(pointerId)) {
+            resizerHandle.releasePointerCapture(pointerId);
+          }
+        } catch {}
+      };
+
+      resizerHandle.addEventListener(
+        "pointerdown",
+        (/** @type {Event} */ rawEvent) => {
+          const event = /** @type {PointerEvent} */ (rawEvent);
+          if (event.button !== 0 || activePointerId !== null) return;
+          event.preventDefault();
+          event.stopPropagation();
+          activePointerId = event.pointerId;
+          startScreenX = event.screenX;
+          startScreenY = event.screenY;
+          startWidth = currentSize.width;
+          startHeight = currentSize.height;
+          document.documentElement.dataset.isResizing = "true";
+          try {
+            resizerHandle.setPointerCapture(event.pointerId);
+          } catch {}
+        },
+        true,
+      );
+
+      resizerHandle.addEventListener("pointermove", (/** @type {Event} */ rawEvent) => {
+        const event = /** @type {PointerEvent} */ (rawEvent);
+        if (activePointerId !== event.pointerId) return;
+        const width = Math.max(260, Math.round(startWidth + (event.screenX - startScreenX)));
+        const height = Math.max(180, Math.round(startHeight + (event.screenY - startScreenY)));
+        currentSize = {width, height};
+        host.resizePopup(window, width, height);
+      });
+
+      resizerHandle.addEventListener("pointerup", (/** @type {Event} */ rawEvent) => {
+        const event = /** @type {PointerEvent} */ (rawEvent);
+        if (activePointerId === event.pointerId) stopResize();
+      });
+      resizerHandle.addEventListener("pointercancel", (/** @type {Event} */ rawEvent) => {
+        const event = /** @type {PointerEvent} */ (rawEvent);
+        if (activePointerId === event.pointerId) stopResize();
+      });
+      resizerHandle.addEventListener("lostpointercapture", stopResize);
+    }
+  }
 
   await display._onMessageConfigure({
     depth: 0,
