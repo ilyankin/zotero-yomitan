@@ -455,14 +455,16 @@ async function testPdf(mainWin, doc) {
   const pdfPopupState = pdfPopupWin?.__yomitanPopup?.display?._history?.state || {};
   const pdfDeepLink = String(pdfPopupState.url || "");
   const pdfDocTitle = String(pdfPopupState.documentTitle || "");
-  const toolbarIconImg = reader._iframeWindow?.document?.querySelector(".yomitan-toolbar-button img");
-  const button = toolbarIconImg?.closest("button");
-  if (!button?.title || !toolbarIconImg.alt || button.tabIndex < 0)
+  const toolbarIconSvg = reader._iframeWindow?.document?.querySelector(".yomitan-toolbar-button svg");
+  const button = toolbarIconSvg?.closest("button");
+  if (!button?.title || !button.getAttribute("aria-label") || button.tabIndex < 0)
     throw new Error("Inaccessible reader toolbar button");
   button.focus();
   if (button.ownerDocument.activeElement !== button) throw new Error("Reader toolbar button cannot receive focus");
   const toolbarHasSvgIcon = Boolean(
-    toolbarIconImg && /yomitan-icon\.svg$/.test(toolbarIconImg.getAttribute("src") || ""),
+    toolbarIconSvg &&
+    toolbarIconSvg.getBoundingClientRect().width > 0 &&
+    toolbarIconSvg.getBoundingClientRect().height > 0,
   );
 
   Zotero.Yomitan.hidePopupForWindow(mainWin);

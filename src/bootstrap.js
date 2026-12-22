@@ -98,11 +98,7 @@ function registerReaderHooks() {
     btn.setAttribute("aria-label", host.l10n("yomitan-reader-lookup-tooltip"));
     btn.style.cssText =
       "display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; cursor: pointer; flex-shrink: 0;";
-    const img = doc.createElement("img");
-    img.src = CHROME_BASE + "images/yomitan-icon.svg";
-    img.alt = host.l10n("yomitan-reader-lookup-button");
-    img.style.cssText = "width: 16px; height: 16px; display: block; pointer-events: none;";
-    btn.append(img);
+    btn.append(createYomitanIconElement(doc));
     btn.addEventListener("click", (/** @type {MouseEvent} */ e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -156,18 +152,60 @@ function registerReaderHooks() {
 }
 
 /** @param {Document} doc */
+function createYomitanIconElement(doc) {
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const svg = doc.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("width", "16");
+  svg.setAttribute("height", "16");
+  svg.setAttribute("aria-hidden", "true");
+  svg.style.cssText = "width: 16px; height: 16px; display: block; pointer-events: none; flex-shrink: 0;";
+
+  const defs = doc.createElementNS(SVG_NS, "defs");
+  const grad = doc.createElementNS(SVG_NS, "linearGradient");
+  grad.setAttribute("id", "yomitan-icon-grad");
+  grad.setAttribute("x1", "11.876");
+  grad.setAttribute("x2", "4.014");
+  grad.setAttribute("y1", "4.073");
+  grad.setAttribute("y2", "11.935");
+  grad.setAttribute("gradientUnits", "userSpaceOnUse");
+
+  const stop1 = doc.createElementNS(SVG_NS, "stop");
+  stop1.setAttribute("offset", "0");
+  stop1.setAttribute("stop-color", "#bc00ff");
+  const stop2 = doc.createElementNS(SVG_NS, "stop");
+  stop2.setAttribute("offset", "1");
+  stop2.setAttribute("stop-color", "#00b9fe");
+  grad.append(stop1, stop2);
+  defs.append(grad);
+
+  const rect = doc.createElementNS(SVG_NS, "rect");
+  rect.setAttribute("width", "16");
+  rect.setAttribute("height", "16");
+  rect.setAttribute("rx", "1.625");
+  rect.setAttribute("ry", "1.625");
+  rect.setAttribute("fill", "url(#yomitan-icon-grad)");
+
+  const path = doc.createElementNS(SVG_NS, "path");
+  path.setAttribute("d", "M2 2v2h3v3H2v2h3v3H2v2h5V2Zm7 0v2h5V2Zm0 5v2h5V7Zm0 5v2h5v-2z");
+  path.setAttribute("shape-rendering", "crispEdges");
+  path.setAttribute("fill", "#fff");
+
+  svg.append(defs, rect, path);
+  return svg;
+}
+
+/** @param {Document} doc */
 function createToolbarButton(doc) {
   const btn = doc.createElement("button");
   btn.className = "toolbar-button yomitan-toolbar-button";
   btn.type = "button";
-  btn.title = host?.l10n("yomitan-reader-toolbar-tooltip") || L10N_FALLBACKS["yomitan-reader-toolbar-tooltip"];
+  const label = host?.l10n("yomitan-reader-toolbar-tooltip") || L10N_FALLBACKS["yomitan-reader-toolbar-tooltip"];
+  btn.title = label;
+  btn.setAttribute("aria-label", label);
   btn.style.cssText =
-    "display: inline-flex; align-items: center; justify-content: center; min-width: 28px; cursor: pointer;";
-  const img = doc.createElement("img");
-  img.src = CHROME_BASE + "images/yomitan-icon.svg";
-  img.alt = "Yomitan";
-  img.style.cssText = "width: 16px; height: 16px; display: block; pointer-events: none;";
-  btn.append(img);
+    "display: inline-flex; align-items: center; justify-content: center; width: 28px; min-width: 28px; padding: 0; cursor: pointer; flex-shrink: 0;";
+  btn.append(createYomitanIconElement(doc));
   btn.addEventListener("click", () => host?.openSettings());
   return btn;
 }
