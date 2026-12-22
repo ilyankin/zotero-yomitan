@@ -278,12 +278,16 @@ export async function performHttpRequest(
       throw abortErr;
     }
     if (Zotero.HTTP.TimeoutException && err instanceof Zotero.HTTP.TimeoutException) {
-      const message = err instanceof Error && err.message ? err.message : `Request timed out after ${timeout} ms`;
+      const errMessage =
+        err && typeof err === "object" && "message" in err && typeof err.message === "string" ? err.message : "";
+      const message = errMessage || `Request timed out after ${timeout} ms`;
       const timeoutErr = new Error(message);
       timeoutErr.name = "TimeoutError";
       throw timeoutErr;
     }
-    throw err instanceof Error ? err : new Error(String(err));
+    const errMessage =
+      err && typeof err === "object" && "message" in err && typeof err.message === "string" ? err.message : "";
+    throw err instanceof Error ? err : new Error(errMessage || String(err));
   } finally {
     clearInactivityTimer();
     if (signal && typeof signal.removeEventListener === "function") {

@@ -656,14 +656,10 @@ function createHybridCrossFrame(tabId, frameId, onInvoke) {
 }
 
 /**
- * @param {import("./host/host.js").YomitanHost} host
  * @param {import("../types/runtime.js").ChromeShimContext} context
  */
-export async function createHybridApplication(host, context) {
+function buildHybridApplication(context) {
   const {tabId = 0, frameId = 0, onCrossFrameInvoke} = context;
-  installChromeShim(host, context);
-  await host.waitForBackendReady();
-
   const webExtension = new WebExtension();
   const api = new API(webExtension, null, null);
   api.drawMedia = (requests) => {
@@ -675,4 +671,26 @@ export async function createHybridApplication(host, context) {
   const application = new Application(api, crossFrame);
   application.prepare();
   return {application, api, crossFrame, webExtension};
+}
+
+/**
+ * Synchronous variant for reader sandboxes when the backend is already prepared,
+ * avoiding cross-compartment Promise awaits during document load.
+ *
+ * @param {import("./host/host.js").YomitanHost} host
+ * @param {import("../types/runtime.js").ChromeShimContext} context
+ */
+export function createHybridApplicationSync(host, context) {
+  installChromeShim(host, context);
+  return buildHybridApplication(context);
+}
+
+/**
+ * @param {import("./host/host.js").YomitanHost} host
+ * @param {import("../types/runtime.js").ChromeShimContext} context
+ */
+export async function createHybridApplication(host, context) {
+  installChromeShim(host, context);
+  await host.waitForBackendReady();
+  return buildHybridApplication(context);
 }

@@ -296,10 +296,21 @@ function dumpPdfSubWindows(reader) {
   const wins = Zotero.Yomitan._collectAllSubWindows(reader._iframeWindow);
   return wins.map((w) => {
     const spans = [...(w.document?.querySelectorAll?.(".textLayer span") || [])];
+    const mapVal = Zotero.Yomitan._readerBridge._readerHandleByWin.get(w);
+    let propVal;
+    try {
+      propVal = w.__yomitanReaderAttached;
+    } catch (e) {
+      propVal = "ERR:" + String(e);
+    }
     return {
       href: String(w.location?.href || ""),
       readyState: String(w.document?.readyState || ""),
       hasHandle: Boolean(Zotero.Yomitan.getReaderHandle(w)),
+      mapHas: Boolean(mapVal),
+      mapDead: mapVal ? Components.utils.isDeadWrapper(mapVal) : null,
+      propType: typeof propVal,
+      propDead: propVal && typeof propVal === "object" ? Components.utils.isDeadWrapper(propVal) : null,
       attached: w.document?.documentElement?.dataset?.yomitanAttached || null,
       stage: w.document?.documentElement?.dataset?.yomitanStage || null,
       pages: w.document?.querySelectorAll?.(".page")?.length || 0,
@@ -541,19 +552,31 @@ async function testPdfEdgeCases(mainWin, doc) {
 
   // 2. PDF without a text layer (vector/image only) -> scanner attaches cleanly with zero errors/highlights
   const emptyReader = await openAttachmentReader(mainWin, FIXTURE_EMPTY_PDF);
-  const emptyTarget = await waitFor(
-    () => {
-      const wins = Zotero.Yomitan._collectAllSubWindows(emptyReader._iframeWindow);
-      for (const w of wins) {
-        const handle = Zotero.Yomitan.getReaderHandle(w);
-        if (handle && w.document.querySelector(".page, canvas")) return {win: w, handle};
-      }
-      return null;
-    },
-    15000,
-    100,
-    "empty PDF viewer with Yomitan scanner",
-  );
+  let emptyTarget;
+  try {
+    emptyTarget = await waitFor(
+      () => {
+        const wins = Zotero.Yomitan._collectAllSubWindows(emptyReader._iframeWindow);
+        for (const w of wins) {
+          const handle = Zotero.Yomitan.getReaderHandle(w);
+          if (handle && w.document.querySelector(".page, canvas")) return {win: w, handle};
+        }
+        return null;
+      },
+      15000,
+      100,
+      "empty PDF viewer with Yomitan scanner",
+    );
+  } catch (err) {
+    throw new Error(
+      err.message +
+        " | subWindows=" +
+        JSON.stringify(dumpPdfSubWindows(emptyReader)) +
+        " | errors=" +
+        JSON.stringify(Zotero.Yomitan._recentErrors?.slice(-5) || []),
+      {cause: err},
+    );
+  }
   emptyTarget.handle.scanAt(200, 200);
   await sleep(250);
   const emptyPdfErrors = emptyTarget.handle.debugState.errors.length;
@@ -633,17 +656,36 @@ async function testTabUnloadReattach(mainWin, doc) {
     throw new Error("Expected open EPUB reader tab for unload/reattach check");
   }
   const otherTabId = (mainWin.Zotero_Tabs._tabs || []).find((t) => t.id !== epubTabId)?.id || "zotero-pane";
-  mainWin.Zotero_Tabs.select(otherTabId);
-  mainWin.Zotero_Tabs.unload(epubTabId);
+  await mainWin.Zotero_Tabs.select(otherTabId);
   await waitFor(
-    () => !Zotero.Reader.getByTabID?.(epubTabId) && !(Zotero.Reader._readers || []).some((r) => r.tabID === epubTabId),
+    () =>
+      mainWin.Zotero_Tabs.selectedID === otherTabId &&
+      (!mainWin.Zotero_Tabs.canUnload || mainWin.Zotero_Tabs.canUnload(epubTabId)),
+    5000,
+    50,
+    "select other tab before unload",
+  );
+  await mainWin.Zotero_Tabs.unload(epubTabId);
+  await waitFor(
+    () => {
+      const tab = (mainWin.Zotero_Tabs._tabs || []).find((t) => t.id === epubTabId);
+      const container = mainWin.document.getElementById(epubTabId);
+      return (
+        tab?.type === "reader-unloaded" &&
+        !Zotero.Reader.getByTabID?.(epubTabId) &&
+        !(Zotero.Reader._readers || []).some((r) => r.tabID === epubTabId) &&
+        (!container || !container.querySelector("iframe"))
+      );
+    },
     10000,
     80,
     "EPUB tab unload",
   );
+  // Allow Zotero's asynchronous tab close teardown to settle before re-selecting the unloaded tab.
+  await sleep(250);
 
   // Return to the unloaded tab WITHOUT manually calling attachToReader; plugin Notifier must reattach automatically.
-  mainWin.Zotero_Tabs.select(epubTabId);
+  await mainWin.Zotero_Tabs.select(epubTabId);
   let reloadedTarget;
   try {
     reloadedTarget = await waitFor(
@@ -668,8 +710,9 @@ async function testTabUnloadReattach(mainWin, doc) {
     );
   } catch (err) {
     const reloaded = Zotero.Reader.getByTabID?.(epubTabId);
-    const subWindows = reloaded?._iframeWindow
-      ? Zotero.Yomitan._collectAllSubWindows(reloaded._iframeWindow).map((cw) => ({
+    const iframeWin = reloaded?._iframeWindow;
+    const subWindows = iframeWin
+      ? Zotero.Yomitan._collectAllSubWindows(iframeWin).map((cw) => ({
           href: String(cw.location?.href || ""),
           hasP1: Boolean(cw.document?.getElementById?.("p1")),
           hasHandle: Boolean(Zotero.Yomitan.getReaderHandle(cw)),
@@ -679,7 +722,9 @@ async function testTabUnloadReattach(mainWin, doc) {
       : [];
     throw new Error(
       err.message +
-        ` | hasReloaded=${Boolean(reloaded)} | openReaders=${(Zotero.Reader._readers || []).length}` +
+        ` | selectedID=${String(mainWin.Zotero_Tabs?.selectedID || "")}` +
+        ` | hasReloaded=${Boolean(reloaded)} | iframeConnected=${Boolean(reloaded?._iframe?.isConnected)}` +
+        ` | hasIframeWindow=${Boolean(iframeWin)} | openReaders=${(Zotero.Reader._readers || []).length}` +
         ` | subWindows=${JSON.stringify(subWindows)}` +
         ` | errors=${JSON.stringify(Zotero.Yomitan._recentErrors?.slice(-5) || [])}`,
       {cause: err},

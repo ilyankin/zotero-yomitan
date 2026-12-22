@@ -36,6 +36,14 @@ import {PopupManager} from "./popup.js";
 import {ReaderBridge} from "./reader-bridge.js";
 import {createStorageManager} from "./storage.js";
 
+/** @param {unknown} error */
+function getErrorMessage(error) {
+  if (error && typeof error === "object" && "message" in error && typeof error.message === "string" && error.message) {
+    return error.message;
+  }
+  return String(error);
+}
+
 export class YomitanHost {
   /**
    * @param {{
@@ -201,9 +209,14 @@ export class YomitanHost {
     return tabs;
   }
 
+  /** @returns {boolean} */
+  isBackendReady() {
+    return Boolean(this._backendReady && isWindowAlive(this._bgHostWindow));
+  }
+
   /** @returns {Promise<import("../../types/runtime.js").YomitanBackendLike | null>} */
   waitForBackendReady() {
-    if (this._backendReady && isWindowAlive(this._bgHostWindow)) {
+    if (this.isBackendReady()) {
       return Promise.resolve(this._backend);
     }
     return new Promise((resolve, reject) => {
@@ -549,7 +562,7 @@ export class YomitanHost {
    * @param {unknown} error
    */
   recordError(source, error) {
-    const clean = sanitizeDiagnosticText(`${source}: ${error instanceof Error ? error.message : String(error)}`);
+    const clean = sanitizeDiagnosticText(`${source}: ${getErrorMessage(error)}`);
     if (!clean) return;
     this._recentErrors.push(`[${new Date().toISOString()}] ${clean}`);
     if (this._recentErrors.length > 20) {
@@ -567,7 +580,7 @@ export class YomitanHost {
     this.recordError(source, error);
     try {
       if (typeof Zotero !== "undefined" && typeof Zotero.logError === "function") {
-        Zotero.logError(error instanceof Error ? error : new Error(`[Yomitan][${source}] ${String(error)}`));
+        Zotero.logError(error instanceof Error ? error : new Error(`[Yomitan][${source}] ${getErrorMessage(error)}`));
       }
     } catch {}
   }
@@ -765,7 +778,7 @@ export class YomitanHost {
           status: "error",
           server: ankiServer,
           version: null,
-          error: String(error instanceof Error ? error.message : error),
+          error: getErrorMessage(error),
         };
       }
     }
@@ -918,12 +931,30 @@ export class YomitanHost {
     return extractImageDataUrlFromTransferable(trans);
   }
 
+  /**
+   * Initialize nsIFilePicker across Gecko 121+ (BrowsingContext) and Gecko 115 / Zotero 7 (Window).
+   *
+   * @param {nsIFilePicker} fp
+   * @param {Window} win
+   * @param {string} title
+   * @param {number} mode
+   */
+  _initFilePicker(fp, win, title, mode) {
+    if (win.browsingContext) {
+      try {
+        fp.init(/** @type {any} */ (win.browsingContext), title, mode);
+        return;
+      } catch {}
+    }
+    fp.init(/** @type {any} */ (win), title, mode);
+  }
+
   /** @param {Window} sourceWin @param {string} text @param {string} fileName */
   async saveTextToFile(sourceWin, text, fileName) {
     try {
       const mainWindow = Zotero.getMainWindow() || sourceWin;
       const fp = Components.classes["@mozilla.org/filepicker;1"].createInstance(Components.interfaces.nsIFilePicker);
-      fp.init(/** @type {any} */ (mainWindow.browsingContext || mainWindow), "Save diagnostics report", fp.modeSave);
+      this._initFilePicker(fp, mainWindow, "Save diagnostics report", fp.modeSave);
       if (fileName) fp.defaultString = fileName;
       const extMatch = /\.([a-z0-9]+)$/i.exec(fileName || "");
       if (extMatch) fp.defaultExtension = extMatch[1];
@@ -948,7 +979,7 @@ export class YomitanHost {
     try {
       const mainWindow = Zotero.getMainWindow() || sourceWin;
       const fp = Components.classes["@mozilla.org/filepicker;1"].createInstance(Components.interfaces.nsIFilePicker);
-      fp.init(/** @type {any} */ (mainWindow.browsingContext || mainWindow), "Save file", fp.modeSave);
+      this._initFilePicker(fp, mainWindow, "Save file", fp.modeSave);
       if (fileName) fp.defaultString = fileName;
       const extMatch = /\.([a-z0-9]+)$/i.exec(fileName || "");
       if (extMatch) fp.defaultExtension = extMatch[1];
@@ -990,9 +1021,14 @@ export class YomitanHost {
     return buildReaderMetadata(reader, fallbackType, fallbackTitle);
   }
 
-  getProfileOptionsSync(readerType = "reader") {
+  /** @param {string | {depth: number, url: string}} [readerTypeOrContext] */
+  getProfileOptionsSync(readerTypeOrContext = "reader") {
     try {
-      return this._backend?._getProfileOptions?.({depth: 0, url: `zotero://${readerType}`}, false) || null;
+      const context =
+        typeof readerTypeOrContext === "object" && readerTypeOrContext !== null
+          ? readerTypeOrContext
+          : {depth: 0, url: `zotero://${readerTypeOrContext}`};
+      return this._backend?._getProfileOptions?.(context, false) || null;
     } catch {
       return null;
     }

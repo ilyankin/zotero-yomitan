@@ -187,7 +187,11 @@ function registerMenus() {
           icon: menuIcon,
           onCommand: (event) => {
             const target = event?.target;
-            const win = getTopChromeWindow(target instanceof Node ? target.ownerDocument?.defaultView : null);
+            const targetDoc =
+              target && typeof target === "object" && "ownerDocument" in target
+                ? /** @type {{ownerDocument?: Document | null}} */ (target).ownerDocument
+                : null;
+            const win = getTopChromeWindow(targetDoc?.defaultView ?? null);
             if (!host?.lookupSelectionInWindow(win)) {
               const {reader} = host?._resolveActiveReader?.(win) || {};
               if (reader) {

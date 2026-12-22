@@ -42,6 +42,8 @@ export class ReaderBridge {
     this._watchedDocuments = new WeakSet();
     /** @type {WeakMap<Window, import("../../types/runtime.js").ReaderHandle>} */
     this._readerHandleByWin = new WeakMap();
+    /** @type {WeakMap<Document, import("../../types/runtime.js").ReaderHandle>} */
+    this._readerHandleByDoc = new WeakMap();
     /** @type {Set<{win: Window, id: number}>} */
     this._scanTimers = new Set();
   }
@@ -116,6 +118,12 @@ export class ReaderBridge {
    */
   registerReaderHandle(win, handle) {
     this._readerHandleByWin.set(win, handle);
+    try {
+      const doc = win.document;
+      if (doc && !isDeadObject(doc)) {
+        this._readerHandleByDoc.set(doc, handle);
+      }
+    } catch {}
   }
 
   /**
@@ -124,6 +132,13 @@ export class ReaderBridge {
    */
   getReaderHandle(win) {
     if (!isWindowAlive(win)) return null;
+    try {
+      const doc = win.document;
+      if (doc && !isDeadObject(doc)) {
+        const byDoc = this._readerHandleByDoc.get(doc);
+        if (byDoc && !isDeadObject(byDoc)) return byDoc;
+      }
+    } catch {}
     const registered = this._readerHandleByWin.get(win);
     if (registered && !isDeadObject(registered)) return registered;
     try {
@@ -236,16 +251,30 @@ export class ReaderBridge {
           if (nuked) return;
           nuked = true;
           if (isWindowAlive(targetWin)) targetWin.removeEventListener("unload", nuke);
+          /** @type {import("../../types/runtime.js").ReaderHandle | null} */
+          let ownHandle = attachedHandle;
+          if (!ownHandle) {
+            try {
+              ownHandle = this._readerHandleByDoc.get(curDoc) || null;
+            } catch {}
+          }
           try {
-            (attachedHandle || this._readerHandleByWin.get(targetWin))?.cleanup?.();
+            ownHandle?.cleanup?.();
           } catch {}
-          this._readerHandleByWin.delete(targetWin);
+          try {
+            this._readerHandleByDoc.delete(curDoc);
+          } catch {}
+          if (ownHandle && this._readerHandleByWin.get(targetWin) === ownHandle) {
+            this._readerHandleByWin.delete(targetWin);
+          }
           try {
             this._attachedReaderDocuments.delete(curDoc);
           } catch {}
           try {
             if (isWindowAlive(targetWin)) {
-              delete targetWin.__yomitanReaderAttached;
+              if (ownHandle && targetWin.__yomitanReaderAttached === ownHandle) {
+                delete targetWin.__yomitanReaderAttached;
+              }
               delete targetWin.__yomitanAttachReader;
             }
           } catch {}
@@ -293,6 +322,9 @@ export class ReaderBridge {
             attachedHandle = typed;
             if (typed && isWindowAlive(targetWin)) {
               this._readerHandleByWin.set(targetWin, typed);
+            }
+            if (typed && !isDeadObject(curDoc)) {
+              this._readerHandleByDoc.set(curDoc, typed);
             }
           })
           .catch((error) => {

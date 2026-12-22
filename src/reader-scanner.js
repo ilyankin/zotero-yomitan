@@ -1,7 +1,7 @@
 import {TextSourceGenerator} from "yomitan/js/dom/text-source-generator.js";
 import {TextSourceRange} from "yomitan/js/dom/text-source-range.js";
 import {TextScanner} from "yomitan/js/language/text-scanner.js";
-import {createHybridApplication} from "./chrome-shim.js";
+import {createHybridApplication, createHybridApplicationSync} from "./chrome-shim.js";
 
 const HIGHLIGHT_CONTAINER_ID = "yomitan-zotero-highlight-layer";
 
@@ -217,12 +217,15 @@ async function attachReaderWindow(bridge) {
     };
   }
   if (document.documentElement?.dataset) document.documentElement.dataset.yomitanStage = "shim";
-  const {application, api} = await createHybridApplication(host, {
+  const context = {
     role: "reader",
     tabId,
     frameId: 0,
     win: window,
-  });
+  };
+  const {application, api} = host.isBackendReady?.()
+    ? createHybridApplicationSync(host, context)
+    : await createHybridApplication(host, context);
   if (document.documentElement?.dataset) document.documentElement.dataset.yomitanStage = "app";
 
   const highlight = createHighlightOverlay(document);
@@ -252,13 +255,18 @@ async function attachReaderWindow(bridge) {
     }
   }
 
-  async function applyOptions() {
-    const {optionsContext} = getReaderContext();
-    const opts = await api.optionsGet(optionsContext);
+  /** @param {import("../types/runtime.js").YomitanProfileOptions} opts */
+  function applyResolvedOptions(opts) {
     currentOptions = opts;
     textScanner.language = opts.general?.language || "ja";
     textScanner.setOptions(normalizeScanningOptions(opts));
     textScanner.setEnabled(Boolean(opts.general?.enable));
+  }
+
+  async function applyOptions() {
+    const {optionsContext} = getReaderContext();
+    const opts = await api.optionsGet(optionsContext);
+    applyResolvedOptions(opts);
   }
 
   textScanner.on(
@@ -341,7 +349,12 @@ async function attachReaderWindow(bridge) {
   });
 
   textScanner.prepare();
-  await applyOptions();
+  const syncOptions = host.getProfileOptionsSync?.(getReaderContext().optionsContext) || null;
+  if (syncOptions) {
+    applyResolvedOptions(syncOptions);
+  } else {
+    await applyOptions();
+  }
   if (document.documentElement?.dataset) document.documentElement.dataset.yomitanStage = "options";
   application.ready();
 
@@ -448,7 +461,9 @@ async function attachReaderWindow(bridge) {
     window.removeEventListener("pointerdown", onPointerDown, true);
     window.removeEventListener("keydown", onKeyDown, true);
     window.removeEventListener("scroll", onScroll, true);
-    delete window.__yomitanReaderAttached;
+    if (window.__yomitanReaderAttached === handle) {
+      delete window.__yomitanReaderAttached;
+    }
   }
 
   window.addEventListener("unload", cleanup, {once: true});

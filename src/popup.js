@@ -78,6 +78,12 @@ async function init() {
 
   display = new Display(application, "popup", documentFocusController, hotkeyHandler);
   await display.prepare();
+  const fallbackCopyText = display._copyText?.bind(display);
+  display._copyText = (/** @type {string} */ text) => {
+    if (!host.copyTextToClipboard?.(text)) {
+      fallbackCopyText?.(text);
+    }
+  };
 
   const displayAudio = new DisplayAudio(display);
   displayAudio.prepare();
