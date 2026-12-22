@@ -2,6 +2,8 @@ name: Verify Zotero port
 on:
   push:
   pull_request:
+  schedule:
+    - cron: "0 6 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -23,5 +25,72 @@ jobs:
       - run: npm run check
       - run: npm run verify:reproducible
       - run: npm run test:mutation
-      - if: github.event_name == 'workflow_dispatch'
+      - if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
         run: npm run upstream:compare
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: zotero-yomitan-xpi
+          path: dist/zotero-yomitan.xpi
+          if-no-files-found: error
+
+  zotero-integration:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - zotero: "7.0.32"
+            ext: "tar.bz2"
+          - zotero: "8.0.4"
+            ext: "tar.xz"
+          - zotero: "9.0.6"
+            ext: "tar.xz"
+          - zotero: "10.0.11"
+            ext: "tar.xz"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - name: Install Linux runtime dependencies for Zotero
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bzip2 libdbus-glib-1-2 libxt6 xvfb xz-utils zip
+      - name: Cache Zotero ${{ matrix.zotero }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ runner.temp }}/zotero-cache
+          key: zotero-linux-${{ matrix.zotero }}-${{ matrix.ext }}
+      - name: Download and extract Zotero ${{ matrix.zotero }}
+        env:
+          ZOTERO_VERSION: ${{ matrix.zotero }}
+          ZOTERO_EXT: ${{ matrix.ext }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/zotero-cache" "$RUNNER_TEMP/zotero"
+          archive="$RUNNER_TEMP/zotero-cache/Zotero-${ZOTERO_VERSION}_linux-x86_64.${ZOTERO_EXT}"
+          if [ ! -f "$archive" ]; then
+            curl -fsSL "https://download.zotero.org/client/release/${ZOTERO_VERSION}/Zotero-${ZOTERO_VERSION}_linux-x86_64.${ZOTERO_EXT}" -o "$archive"
+          fi
+          tar -xf "$archive" --strip-components=1 -C "$RUNNER_TEMP/zotero"
+          test -x "$RUNNER_TEMP/zotero/zotero"
+      - name: Run Zotero integration suite on ${{ matrix.zotero }}
+        env:
+          ZOTERO_BIN: ${{ runner.temp }}/zotero/zotero
+        run: xvfb-run -a --server-args="-screen 0 1280x960x24" node tests/zotero.mjs
+      - name: Upload Zotero ${{ matrix.zotero }} screenshots and results
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: zotero-${{ matrix.zotero }}-results
+          path: |
+            dist/test-results.json
+            dist/settings.png
+            dist/popup-structured.png
+          if-no-files-found: ignore

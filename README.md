@@ -12,7 +12,7 @@ Check `node --version` against [package.json](package.json). Install Git and the
 2. Run `npm run check`. It checks formatting, JS, CSS, Markdown, workflows, module dependencies, types in `scripts/`, `src/` and `addon/`, private Reader API use, the manifest, translations, unit coverage and the [reviewed patch](patches/yomitan.patch). The last line identifies the verified Yomitan commit.
 3. Run `npm run build` to write `dist/zotero-yomitan.xpi`. Run `npm run verify:xpi` to compare an existing XPI with a fresh build, including ZIP metadata. Use `npm run verify:reproducible` to do both in sequence.
 4. Run `npm test` for two headless launches in an isolated profile with synthetic documents and a local AnkiConnect mock. Look for `ALL MVP CHECKS PASSED`. A failed run prints the path to the retained test profile.
-5. Run `npm run check:all` before merging. It combines the static checks, reproducible build, Zotero tests and mutation tests. CI runs the checks that work without an installed Zotero.
+5. Run `npm run check:all` before merging. It combines the static checks, reproducible build, Zotero tests and mutation tests. CI runs static checks, reproducible build, mutation tests and a headless Linux integration matrix across Zotero 7.0.32, 8.0.4, 9.0.6 and 10.0.11 (uploading the XPI, `test-results.json` and screenshots as artifacts).
 
 Before publishing, run `npm run verify:release`. The development update URL under `.invalid` intentionally fails this check. Set the real HTTPS update URL in [the manifest](addon/manifest.json), rebuild and verify again.
 
