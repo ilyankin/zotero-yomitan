@@ -292,7 +292,7 @@ export function startup({id, version, rootURI}) {
       {
         notify(event, type) {
           if (type === "tab" && (event === "add" || event === "select")) {
-            host?.scanAllOpenReaders();
+            host?.scheduleScanAllOpenReaders();
           }
         },
       },
@@ -376,7 +376,7 @@ export function onMainWindowLoad({window}) {
   if (!window.__yomitanOnTabSelect && window.Zotero_Tabs?.addListener) {
     const onTabSelect = () => {
       host?.hidePopupForWindow(window);
-      host?.scanAllOpenReaders();
+      host?.scheduleScanAllOpenReaders(window);
     };
     window.__yomitanOnTabSelect = onTabSelect;
     window.Zotero_Tabs.addListener("select", onTabSelect);

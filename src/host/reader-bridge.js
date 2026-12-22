@@ -42,6 +42,8 @@ export class ReaderBridge {
     this._watchedDocuments = new WeakSet();
     /** @type {WeakMap<Window, import("../../types/runtime.js").ReaderHandle>} */
     this._readerHandleByWin = new WeakMap();
+    /** @type {Set<{win: Window, id: number}>} */
+    this._scanTimers = new Set();
   }
 
   /** @param {import("../../types/runtime.js").ZoteroReaderLike | null | undefined} reader */
@@ -210,11 +212,15 @@ export class ReaderBridge {
       if (!curDoc || isDeadObject(curDoc) || this._attachedReaderDocuments.has(curDoc)) return;
       if (curDoc.documentElement?.dataset?.yomitanAttached === "1") return;
       const href = String(targetWin.location?.href || "");
-      if (href === "about:blank" && (!curDoc?.body || curDoc.body.childNodes.length === 0)) return;
+      if (!curDoc?.body) return;
+      if (href === "about:blank" && curDoc.body.childNodes.length === 0) return;
       this._attachedReaderDocuments.add(curDoc);
       if (curDoc.documentElement?.dataset) {
         curDoc.documentElement.dataset.yomitanAttached = "1";
+        curDoc.documentElement.dataset.yomitanStage = "sandbox";
       }
+      /** @type {(() => void) | null} */
+      let cleanupAttempt = null;
       try {
         /** @type {Record<string, unknown> & {__yomitanAttachReader?: (bridge: import("../../types/runtime.js").ReaderAttachBridge) => Promise<unknown>}} */
         const sandbox = /** @type {any} */ (
@@ -246,40 +252,67 @@ export class ReaderBridge {
           try {
             if (!isDeadObject(curDoc) && curDoc.documentElement?.dataset) {
               delete curDoc.documentElement.dataset.yomitanAttached;
+              delete curDoc.documentElement.dataset.yomitanStage;
             }
           } catch {}
           try {
             Components.utils.nukeSandbox(sandbox);
           } catch {}
         };
+        cleanupAttempt = nuke;
         record.cleanups.push(nuke);
         targetWin.addEventListener("unload", nuke, {once: true});
         Services.scriptloader.loadSubScript(CHROME_BASE + "reader-scanner.js", sandbox);
-        if (typeof sandbox.__yomitanAttachReader === "function") {
-          void Promise.resolve(
-            sandbox.__yomitanAttachReader({
-              host: this._host,
-              mainWindow: hostWindow,
-              reader,
-              readerType,
-            }),
-          )
-            .then((handle) => {
-              const typed = /** @type {import("../../types/runtime.js").ReaderHandle | null} */ (handle || null);
-              if (nuked) {
-                try {
-                  typed?.cleanup?.();
-                } catch {}
-                return;
-              }
-              attachedHandle = typed;
-              if (typed && isWindowAlive(targetWin)) {
-                this._readerHandleByWin.set(targetWin, typed);
-              }
-            })
-            .catch((error) => this._host.logError("reader-attach", error));
+        if (curDoc.documentElement?.dataset) {
+          curDoc.documentElement.dataset.yomitanStage = "loaded";
         }
+        if (typeof sandbox.__yomitanAttachReader !== "function") {
+          nuke();
+          this._host.logError("reader-attach", new Error("Missing __yomitanAttachReader after loadSubScript"));
+          return;
+        }
+        if (curDoc.documentElement?.dataset) {
+          curDoc.documentElement.dataset.yomitanStage = "calling";
+        }
+        void Promise.resolve(
+          sandbox.__yomitanAttachReader({
+            host: this._host,
+            mainWindow: hostWindow,
+            reader,
+            readerType,
+          }),
+        )
+          .then((handle) => {
+            const typed = /** @type {import("../../types/runtime.js").ReaderHandle | null} */ (handle || null);
+            if (nuked) {
+              try {
+                typed?.cleanup?.();
+              } catch {}
+              return;
+            }
+            attachedHandle = typed;
+            if (typed && isWindowAlive(targetWin)) {
+              this._readerHandleByWin.set(targetWin, typed);
+            }
+          })
+          .catch((error) => {
+            nuke();
+            this._host.logError("reader-attach", error);
+          });
       } catch (error) {
+        if (cleanupAttempt) {
+          cleanupAttempt();
+        } else {
+          try {
+            this._attachedReaderDocuments.delete(curDoc);
+          } catch {}
+          try {
+            if (!isDeadObject(curDoc) && curDoc.documentElement?.dataset) {
+              delete curDoc.documentElement.dataset.yomitanAttached;
+              delete curDoc.documentElement.dataset.yomitanStage;
+            }
+          } catch {}
+        }
         this._host.logError("reader-attach", error);
       }
     };
@@ -451,7 +484,32 @@ export class ReaderBridge {
     }
   }
 
+  /** @param {Window | null | undefined} [preferredWin] */
+  scheduleScanAllOpenReaders(preferredWin = null) {
+    this.scanAllOpenReaders();
+    const timerWin = isWindowAlive(preferredWin) ? preferredWin : Zotero.getMainWindow?.();
+    if (!isWindowAlive(timerWin)) return;
+    for (const delay of [150, 500, 1200]) {
+      /** @type {{win: Window, id: number}} */
+      const entry = {
+        win: timerWin,
+        id: 0,
+      };
+      entry.id = timerWin.setTimeout(() => {
+        this._scanTimers.delete(entry);
+        this.scanAllOpenReaders();
+      }, delay);
+      this._scanTimers.add(entry);
+    }
+  }
+
   cleanupAll() {
+    for (const entry of this._scanTimers) {
+      try {
+        if (isWindowAlive(entry.win)) entry.win.clearTimeout(entry.id);
+      } catch {}
+    }
+    this._scanTimers.clear();
     for (const record of this._attachedReaderRecords) {
       record.disposed = true;
       for (const observer of record.observers) {

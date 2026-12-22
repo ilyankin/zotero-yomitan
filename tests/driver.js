@@ -301,6 +301,7 @@ function dumpPdfSubWindows(reader) {
       readyState: String(w.document?.readyState || ""),
       hasHandle: Boolean(Zotero.Yomitan.getReaderHandle(w)),
       attached: w.document?.documentElement?.dataset?.yomitanAttached || null,
+      stage: w.document?.documentElement?.dataset?.yomitanStage || null,
       pages: w.document?.querySelectorAll?.(".page")?.length || 0,
       spans: spans.length,
       sample: spans
@@ -643,26 +644,47 @@ async function testTabUnloadReattach(mainWin, doc) {
 
   // Return to the unloaded tab WITHOUT manually calling attachToReader; plugin Notifier must reattach automatically.
   mainWin.Zotero_Tabs.select(epubTabId);
-  const reloadedTarget = await waitFor(
-    () => {
-      const reloaded = Zotero.Reader.getByTabID?.(epubTabId);
-      if (!reloaded?._iframeWindow) return null;
-      for (const cw of Zotero.Yomitan._collectAllSubWindows(reloaded._iframeWindow)) {
-        try {
-          const p1 = cw?.document?.getElementById("p1");
-          const handle = Zotero.Yomitan.getReaderHandle(cw);
-          if (p1 && handle) {
-            const rect = p1.getBoundingClientRect();
-            if (rect.width > 0 && rect.height > 0) return {win: cw, p1, handle};
-          }
-        } catch {}
-      }
-      return null;
-    },
-    15000,
-    100,
-    "automatic Yomitan reattach after Zotero tab unload/reload",
-  );
+  let reloadedTarget;
+  try {
+    reloadedTarget = await waitFor(
+      () => {
+        const reloaded = Zotero.Reader.getByTabID?.(epubTabId);
+        if (!reloaded?._iframeWindow) return null;
+        for (const cw of Zotero.Yomitan._collectAllSubWindows(reloaded._iframeWindow)) {
+          try {
+            const p1 = cw?.document?.getElementById("p1");
+            const handle = Zotero.Yomitan.getReaderHandle(cw);
+            if (p1 && handle) {
+              const rect = p1.getBoundingClientRect();
+              if (rect.width > 0 && rect.height > 0) return {win: cw, p1, handle};
+            }
+          } catch {}
+        }
+        return null;
+      },
+      15000,
+      100,
+      "automatic Yomitan reattach after Zotero tab unload/reload",
+    );
+  } catch (err) {
+    const reloaded = Zotero.Reader.getByTabID?.(epubTabId);
+    const subWindows = reloaded?._iframeWindow
+      ? Zotero.Yomitan._collectAllSubWindows(reloaded._iframeWindow).map((cw) => ({
+          href: String(cw.location?.href || ""),
+          hasP1: Boolean(cw.document?.getElementById?.("p1")),
+          hasHandle: Boolean(Zotero.Yomitan.getReaderHandle(cw)),
+          attached: cw.document?.documentElement?.dataset?.yomitanAttached || null,
+          stage: cw.document?.documentElement?.dataset?.yomitanStage || null,
+        }))
+      : [];
+    throw new Error(
+      err.message +
+        ` | hasReloaded=${Boolean(reloaded)} | openReaders=${(Zotero.Reader._readers || []).length}` +
+        ` | subWindows=${JSON.stringify(subWindows)}` +
+        ` | errors=${JSON.stringify(Zotero.Yomitan._recentErrors?.slice(-5) || [])}`,
+      {cause: err},
+    );
+  }
 
   const range = reloadedTarget.win.document.createRange();
   range.setStart(reloadedTarget.p1.firstChild, 0);

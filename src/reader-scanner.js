@@ -216,12 +216,14 @@ async function attachReaderWindow(bridge) {
       detail: {documentTitle: meta.documentTitle},
     };
   }
+  if (document.documentElement?.dataset) document.documentElement.dataset.yomitanStage = "shim";
   const {application, api} = await createHybridApplication(host, {
     role: "reader",
     tabId,
     frameId: 0,
     win: window,
   });
+  if (document.documentElement?.dataset) document.documentElement.dataset.yomitanStage = "app";
 
   const highlight = createHighlightOverlay(document);
   const clearHighlight = () => highlight.clear();
@@ -340,6 +342,7 @@ async function attachReaderWindow(bridge) {
 
   textScanner.prepare();
   await applyOptions();
+  if (document.documentElement?.dataset) document.documentElement.dataset.yomitanStage = "options";
   application.ready();
 
   application.on("optionsUpdated", () => {
@@ -474,6 +477,7 @@ async function attachReaderWindow(bridge) {
   };
   window.__yomitanReaderAttached = handle;
   host.registerReaderHandle?.(window, handle);
+  if (document.documentElement?.dataset) document.documentElement.dataset.yomitanStage = "ready";
   return handle;
 }
 

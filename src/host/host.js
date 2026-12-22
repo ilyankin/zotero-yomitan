@@ -1135,6 +1135,11 @@ export class YomitanHost {
     this._readerBridge.scanAllOpenReaders();
   }
 
+  /** @param {Window | null | undefined} [preferredWin] */
+  scheduleScanAllOpenReaders(preferredWin = null) {
+    this._readerBridge.scheduleScanAllOpenReaders(preferredWin);
+  }
+
   closeDatabase() {
     try {
       if (this._backend?._dictionaryDatabase?.isPrepared?.()) {

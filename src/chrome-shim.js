@@ -516,8 +516,12 @@ export function installChromeShim(host, context) {
     },
   };
 
-  win.chrome = chromeShim;
-  win.browser = chromeShim;
+  const shimTarget =
+    role === "reader" && typeof globalThis !== "undefined"
+      ? /** @type {Window} */ (/** @type {unknown} */ (globalThis))
+      : win;
+  shimTarget.chrome = chromeShim;
+  shimTarget.browser = chromeShim;
   if (typeof host.httpRequest === "function") {
     win.__yomitanFetch = async (url, init = {}, extra = {}) => {
       const reqInit = init || {};
