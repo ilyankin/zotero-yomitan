@@ -58,6 +58,10 @@ export class LookupHints {
    */
   async check(win, context, reader, {emptySelection = false, checkPdf = false} = {}) {
     if (this._disposed || !isWindowAlive(win)) return;
+    if (this._host.getUiPref?.("showLookupHints") === false) {
+      if (emptySelection) this._host.showToast(this._host.l10n("yomitan-toast-no-selection"));
+      return;
+    }
     const opts = this._host.getProfileOptionsSync(context);
     if (opts?.general?.enable === false) return;
     if (

@@ -1884,6 +1884,90 @@ async function exercise() {
 
   await Zotero.Yomitan.storageLocal.set({testPersistence: "日本語"});
   Zotero.Yomitan.storageSession.set({testPersistence: true});
+
+  // Verify native Zotero PreferencePane renders Fluent translations and live-toggles reader toolbar.
+  Zotero.Utilities.Internal.openPreferences(Zotero.Yomitan.prefPaneID);
+  const prefWin = await waitFor(
+    () => {
+      const enumerator = Services.wm.getEnumerator(null);
+      while (enumerator.hasMoreElements()) {
+        const w = enumerator.getNext();
+        if (!w.closed && w.document?.getElementById?.("yomitan-prefpane")) return w;
+      }
+      return null;
+    },
+    10000,
+    80,
+    "Yomitan preference pane window",
+  );
+  const prefDoc = prefWin.document;
+  const openSettingsBtn = await waitFor(
+    () => {
+      const btn = prefDoc.getElementById("yomitan-prefs-open-settings-btn");
+      const label = btn?.getAttribute("label") || btn?.label || "";
+      return label.trim() ? btn : null;
+    },
+    5000,
+    50,
+    "PreferencePane Fluent translation",
+  );
+  const toolbarCheckbox = await waitFor(
+    () => {
+      const cb = prefDoc.getElementById("yomitan-prefs-show-toolbar-btn");
+      const label = cb?.getAttribute("label") || cb?.label || "";
+      return cb && label.trim() && cb.checked === true ? cb : null;
+    },
+    5000,
+    50,
+    "PreferencePane toolbar checkbox",
+  );
+  const versionEl = await waitFor(
+    () => {
+      const el = prefDoc.getElementById("yomitan-prefs-version");
+      return el?.textContent?.includes(Zotero.Yomitan.pluginVersion) ? el : null;
+    },
+    5000,
+    50,
+    "PreferencePane version text",
+  );
+  const statusEl = await waitFor(
+    () => {
+      const el = prefDoc.getElementById("yomitan-prefs-status");
+      const text = el?.textContent?.trim() || "";
+      return text && !/Checking Yomitan status|Проверка состояния/i.test(text) ? el : null;
+    },
+    5000,
+    50,
+    "PreferencePane status summary",
+  );
+  const openReadersWithToolbar = () =>
+    (Zotero.Reader._readers || []).filter((r) => r?._iframeWindow?.document?.querySelector(".yomitan-toolbar-button"));
+  const hadToolbarBeforeToggle = openReadersWithToolbar().length > 0;
+  toolbarCheckbox.click();
+  await waitFor(
+    () =>
+      Zotero.Prefs.get("extensions.yomitan.showToolbarButton", true) === false && openReadersWithToolbar().length === 0,
+    5000,
+    50,
+    "hide reader toolbar via PreferencePane",
+  );
+  toolbarCheckbox.click();
+  await waitFor(
+    () =>
+      Zotero.Prefs.get("extensions.yomitan.showToolbarButton", true) === true &&
+      (!hadToolbarBeforeToggle || openReadersWithToolbar().length > 0),
+    5000,
+    50,
+    "restore reader toolbar via PreferencePane",
+  );
+  const prefPaneCheck = {
+    translated: Boolean((openSettingsBtn.getAttribute("label") || openSettingsBtn.label || "").trim()),
+    versionText: versionEl.textContent.trim(),
+    statusText: statusEl.textContent.trim(),
+    toolbarToggled: hadToolbarBeforeToggle,
+  };
+  prefWin.close();
+
   const readerLifecycle = await cyclePlugin(mainWin);
   await finish({
     readerLifecycle,
@@ -1893,6 +1977,7 @@ async function exercise() {
     settingsLoaded: true,
     toolsMenuLabel,
     prefPaneRegistered,
+    prefPaneCheck,
     shimManifestVersion,
     shimPlatformInfo,
     shimUiLocale,

@@ -1,7 +1,10 @@
 var YomitanPrefs = {
   _boundButtons: new WeakSet(),
+  _initializedDocs: new WeakSet(),
 
   init(doc = document) {
+    if (!doc || this._initializedDocs.has(doc)) return;
+    this._initializedDocs.add(doc);
     const win = doc?.defaultView || window;
     try {
       win.MozXULElement?.insertFTLIfNeeded?.("yomitan.ftl");
@@ -18,6 +21,7 @@ var YomitanPrefs = {
       ["yomitan-prefs-open-dicts-btn", () => this.openSettings("#dictionaries")],
       ["yomitan-prefs-open-diagnostics-btn", () => this.openDiagnostics()],
       ["yomitan-prefs-open-legal-btn", () => this.openLegal()],
+      ["yomitan-prefs-show-toolbar-btn", () => setTimeout(() => Zotero.Yomitan?.syncReaderToolbars?.(), 0)],
     ];
     for (const [id, handler] of bindings) {
       const btn = doc.getElementById(id);
@@ -26,13 +30,30 @@ var YomitanPrefs = {
         btn.addEventListener("command", handler);
       }
     }
+    for (const id of ["yomitan-prefs-github-link", "yomitan-prefs-issues-link"]) {
+      const link = doc.getElementById(id);
+      if (link && !this._boundButtons.has(link)) {
+        this._boundButtons.add(link);
+        link.addEventListener("click", (event) => {
+          event.preventDefault();
+          const href = link.getAttribute("href");
+          if (href) Zotero.launchURL(href);
+        });
+      }
+    }
   },
 
   async refreshStatus(doc = document) {
+    const versionEl = doc.getElementById("yomitan-prefs-version");
+    const host = Zotero.Yomitan;
+    if (versionEl && host?.pluginVersion) {
+      doc.l10n?.setAttributes?.(versionEl, "yomitan-prefs-version-value", {
+        version: host.pluginVersion,
+      });
+    }
     const statusEl = doc.getElementById("yomitan-prefs-status");
     if (!statusEl) return;
     try {
-      const host = Zotero.Yomitan;
       if (!host) return;
       const backend = await host.waitForBackendReady();
       const dicts = (await backend?._dictionaryDatabase?.getDictionaryInfo?.()) || [];
@@ -69,19 +90,39 @@ var YomitanPrefs = {
   },
 };
 
-// Zotero dispatches a non-bubbling load event on the preference pane root; capture it
-// instead of relying on inline onload/oncommand handlers blocked by Fx 153 / Zotero 11 CSP.
+// Zotero dispatches a non-bubbling load event on the outer plugin-pane wrapper (or pane root);
+// capture it instead of relying on inline onload/oncommand handlers blocked by Fx 153 / Zotero 11 CSP.
+/** @param {Document} doc */
+const tryInitPrefPane = (doc) => {
+  if (doc?.getElementById?.("yomitan-prefpane")) {
+    YomitanPrefs.init(doc);
+    return true;
+  }
+  return false;
+};
+
+window.YomitanPrefs = YomitanPrefs;
 window.addEventListener(
   "load",
   (event) => {
     const target = event.target;
-    if (target instanceof Element && target.id === "yomitan-prefpane") {
+    if (
+      target instanceof Element &&
+      (target.id === "yomitan-prefpane" || target.querySelector?.("#yomitan-prefpane"))
+    ) {
       YomitanPrefs.init(target.ownerDocument || document);
+    } else {
+      tryInitPrefPane(document);
     }
   },
   true,
 );
 
-if (document.getElementById("yomitan-prefpane")) {
-  YomitanPrefs.init(document);
+if (!tryInitPrefPane(document) && typeof MutationObserver === "function" && document.documentElement) {
+  const observer = new MutationObserver(() => {
+    if (tryInitPrefPane(document)) {
+      observer.disconnect();
+    }
+  });
+  observer.observe(document.documentElement, {childList: true, subtree: true});
 }

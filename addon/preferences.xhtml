@@ -1,4 +1,7 @@
 <vbox id="yomitan-prefpane" style="color-scheme: light dark;">
+  <linkset>
+    <html:link rel="localization" href="yomitan.ftl"/>
+  </linkset>
   <groupbox>
     <label><html:h2 data-l10n-id="yomitan-prefs-header"/></label>
     <description data-l10n-id="yomitan-prefs-description"/>
@@ -6,10 +9,53 @@
   <groupbox>
     <label><html:h3 data-l10n-id="yomitan-prefs-status-label"/></label>
     <description id="yomitan-prefs-status" data-l10n-id="yomitan-prefs-status-loading"/>
-    <hbox style="gap: 8px; margin-top: 8px;">
+    <hbox style="gap: 8px; margin-top: 8px; flex-wrap: wrap;">
       <button id="yomitan-prefs-open-settings-btn" data-l10n-id="yomitan-prefs-open-settings"/>
       <button id="yomitan-prefs-open-dicts-btn" data-l10n-id="yomitan-prefs-open-dictionaries"/>
       <button id="yomitan-prefs-open-diagnostics-btn" data-l10n-id="yomitan-prefs-open-diagnostics"/>
+    </hbox>
+  </groupbox>
+  <groupbox>
+    <label><html:h3 data-l10n-id="yomitan-prefs-ui-label"/></label>
+    <vbox style="gap: 4px;">
+      <checkbox
+        id="yomitan-prefs-show-toolbar-btn"
+        preference="extensions.yomitan.showToolbarButton"
+        data-l10n-id="yomitan-prefs-show-toolbar"
+      />
+      <checkbox
+        id="yomitan-prefs-show-selection-btn"
+        preference="extensions.yomitan.showSelectionButton"
+        data-l10n-id="yomitan-prefs-show-selection"
+      />
+      <checkbox
+        id="yomitan-prefs-show-context-menu-btn"
+        preference="extensions.yomitan.showContextMenu"
+        data-l10n-id="yomitan-prefs-show-context-menu"
+      />
+      <checkbox
+        id="yomitan-prefs-show-hints-btn"
+        preference="extensions.yomitan.showLookupHints"
+        data-l10n-id="yomitan-prefs-show-hints"
+      />
+    </vbox>
+  </groupbox>
+  <groupbox>
+    <label><html:h3 data-l10n-id="yomitan-prefs-about-label"/></label>
+    <description id="yomitan-prefs-version" data-l10n-id="yomitan-prefs-version-loading"/>
+    <hbox style="gap: 12px; margin-top: 6px; align-items: center; flex-wrap: wrap;">
+      <html:a
+        id="yomitan-prefs-github-link"
+        href="https://github.com/ilyankin/zotero-yomitan"
+        class="text-link"
+        data-l10n-id="yomitan-prefs-github"
+      />
+      <html:a
+        id="yomitan-prefs-issues-link"
+        href="https://github.com/ilyankin/zotero-yomitan/issues"
+        class="text-link"
+        data-l10n-id="yomitan-prefs-report-issue"
+      />
       <button id="yomitan-prefs-open-legal-btn" data-l10n-id="yomitan-prefs-open-legal"/>
     </hbox>
   </groupbox>

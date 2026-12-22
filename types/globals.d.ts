@@ -8,6 +8,7 @@ import type {
 } from "./runtime.js";
 
 declare global {
+  const ADDON_UNINSTALL: number | undefined;
   const APP_SHUTDOWN: number | undefined;
   var __yomitanHost: YomitanHost | undefined;
   var chrome: Record<string, unknown> | undefined;

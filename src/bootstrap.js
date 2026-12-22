@@ -13,6 +13,7 @@ import {
   MENU_TOOLS_SEP_ID,
   PLUGIN_ID,
   POPUP_PANEL_ID,
+  UI_PREFS,
 } from "./host/constants.js";
 import {YomitanHost} from "./host/host.js";
 import {getTopChromeWindow, isDeadObject, isWindowAlive} from "./host/platform.js";
@@ -42,7 +43,22 @@ const registeredMenuIDs = [];
 let useMenuManager = false;
 
 export function install() {}
-export function uninstall() {}
+
+/**
+ * Clear Zotero UI integration preferences on add-on uninstall while preserving user dictionaries and profile storage.
+ * @param {unknown} _data
+ * @param {number} [reason]
+ */
+export function uninstall(_data, reason) {
+  if (typeof ADDON_UNINSTALL !== "undefined" && reason !== undefined && reason !== ADDON_UNINSTALL) {
+    return;
+  }
+  for (const key of Object.values(UI_PREFS)) {
+    try {
+      Zotero.Prefs?.clear?.(key, true);
+    } catch {}
+  }
+}
 
 /**
  * @param {import("../types/runtime.js").ZoteroReaderLike | null | undefined} reader
@@ -88,6 +104,7 @@ function registerReaderHooks() {
     if (!host) return;
     const {reader, doc, params, append} = event;
     host.attachToReader(reader);
+    if (!host.getUiPref("showSelectionButton")) return;
     const selectedText = (params?.annotation?.text || params?.text || "").trim();
     if (!selectedText) return;
 
@@ -112,7 +129,7 @@ function registerReaderHooks() {
     if (!host) return;
     const {reader, params, append} = event;
     host.attachToReader(reader);
-    if (!host.isContextMenuEnabled(reader?.type || "reader")) return;
+    if (!host.getUiPref("showContextMenu") || !host.isContextMenuEnabled(reader?.type || "reader")) return;
     const selectedText = (params?.annotation?.text || params?.text || "").trim();
     if (!selectedText) return;
     append({
@@ -126,7 +143,7 @@ function registerReaderHooks() {
     if (!host) return;
     const {reader, params, append} = event;
     host.attachToReader(reader);
-    if (!host.isContextMenuEnabled(reader?.type || "reader")) return;
+    if (!host.getUiPref("showContextMenu") || !host.isContextMenuEnabled(reader?.type || "reader")) return;
     let annotationText = (params?.annotation?.text || params?.text || "").trim();
     if (!annotationText && Array.isArray(params?.ids) && params.ids.length > 0) {
       try {
@@ -146,9 +163,24 @@ function registerReaderHooks() {
     if (!host) return;
     const {reader, doc, append} = event;
     host.attachToReader(reader);
+    if (!host.getUiPref("showToolbarButton")) return;
     append(createToolbarButton(doc));
   });
-  for (const reader of getOpenReaders()) restoreReaderToolbar(reader, createToolbarButton);
+  syncReaderToolbars();
+}
+
+function syncReaderToolbars() {
+  const show = host?.getUiPref("showToolbarButton") !== false;
+  for (const reader of getOpenReaders()) {
+    if (show) {
+      restoreReaderToolbar(reader, createToolbarButton);
+    } else {
+      const doc = getReaderRootWindow(reader)?.document;
+      for (const btn of doc?.querySelectorAll(".yomitan-toolbar-button") || []) {
+        btn.remove();
+      }
+    }
+  }
 }
 
 /** @param {Document} doc */
@@ -250,6 +282,12 @@ function registerMenus() {
                 }
               },
             },
+            {menuType: "separator"},
+            {
+              menuType: "menuitem",
+              l10nID: "yomitan-menu-tools-diagnostics",
+              onCommand: () => host?.openDiagnostics(),
+            },
           ],
         },
       ],
@@ -306,6 +344,8 @@ export function startup({id, version, rootURI}) {
     rootURI,
   });
   host.initStoragePath();
+  host.initUiPrefs();
+  host.syncReaderToolbars = syncReaderToolbars;
   host.debugLog(`startup v${host.pluginVersion}`);
   Zotero.Yomitan = host;
 
@@ -420,6 +460,17 @@ export function onMainWindowLoad({window}) {
         }
       });
       rootPopup.append(lookupItem);
+
+      rootPopup.append(doc.createXULElement("menuseparator"));
+
+      const toolsDiagItem = doc.createXULElement("menuitem");
+      toolsDiagItem.setAttribute("data-l10n-id", "yomitan-menu-tools-diagnostics");
+      toolsDiagItem.setAttribute(
+        "label",
+        host?.l10n("yomitan-menu-tools-diagnostics") || L10N_FALLBACKS["yomitan-menu-tools-diagnostics"],
+      );
+      toolsDiagItem.addEventListener("command", () => host?.openDiagnostics());
+      rootPopup.append(toolsDiagItem);
 
       rootMenu.append(rootPopup);
       toolsMenu.append(rootMenu);

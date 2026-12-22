@@ -56,6 +56,20 @@ it("appends the packaged Japanese face after native defaults or the configured s
   assert.equal(withJapaneseFallback('"Custom Font", serif'), '"Custom Font", serif, "Zotero Yomitan Japanese"');
 });
 
+it("suppresses dictionary and PDF hints when showLookupHints UI pref is disabled", async () => {
+  const f = fixture([{str: ""}]);
+  f.setOptions({dictionaries: []});
+  f.host.getUiPref = (name) => name !== "showLookupHints";
+
+  await f.hints.check(f.win, f.context, f.reader, {checkPdf: true});
+  assert.equal(f.win.document.querySelectorAll("[data-yomitan-lookup-hint]").length, 0);
+  assert.equal(f.toasts.length, 0);
+
+  await f.hints.check(f.win, f.context, f.reader, {emptySelection: true});
+  assert.equal(f.win.document.querySelectorAll("[data-yomitan-lookup-hint]").length, 0);
+  assert.deepEqual(f.toasts, ["yomitan-toast-no-selection"]);
+});
+
 it("requires successful current-page text extraction and handles unavailable APIs conservatively", async () => {
   const f = fixture([{str: "  "}, {type: "beginMarkedContent"}]);
   assert.equal(await hasEmptyPdfPage(f.reader), true);

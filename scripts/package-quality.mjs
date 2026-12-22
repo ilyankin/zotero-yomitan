@@ -25,6 +25,7 @@ const zoteroApiNamespaces = new Set([
   "MenuManager",
   "Notifier",
   "PreferencePanes",
+  "Prefs",
   "Profile",
   "Reader",
 ]);
@@ -48,6 +49,9 @@ const zoteroApiRegistry = new Map(
     "Zotero.Notifier.unregisterObserver": "documented",
     "Zotero.PreferencePanes.register": "documented",
     "Zotero.PreferencePanes.unregister": "documented",
+    "Zotero.Prefs.clear": "documented",
+    "Zotero.Prefs.get": "documented",
+    "Zotero.Prefs.set": "documented",
     "Zotero.Profile.dir": "documented",
     "Zotero.ProgressWindow": "documented",
     "Zotero.Reader._readers": "internal-reader",

@@ -29,6 +29,7 @@ import {
   LEGAL_TAB_ID,
   PLUGIN_ID,
   SETTINGS_TAB_ID,
+  UI_PREFS,
 } from "./constants.js";
 import {performHttpRequest} from "./http.js";
 import {detectPlatformInfo, getTopChromeWindow, isDeadObject, isWindowAlive} from "./platform.js";
@@ -63,6 +64,8 @@ export class YomitanHost {
     this.uiLocale = (typeof Zotero !== "undefined" && Zotero.locale) || "en-US";
     /** @type {string | null} */
     this.prefPaneID = null;
+    /** @type {(() => void) | null} */
+    this.syncReaderToolbars = null;
     this.menuMode = "XUL fallback";
     /** @type {string[]} */
     this._recentErrors = [];
@@ -1100,6 +1103,27 @@ export class YomitanHost {
     const opts = this.getProfileOptionsSync(readerType);
     if (!opts?.general) return true;
     return opts.general.enable !== false && opts.general.enableContextMenuScanSelected !== false;
+  }
+
+  /** @param {keyof typeof UI_PREFS} name */
+  getUiPref(name) {
+    const key = UI_PREFS[name];
+    try {
+      const value = Zotero.Prefs?.get?.(key, true);
+      return value === undefined ? true : Boolean(value);
+    } catch {
+      return true;
+    }
+  }
+
+  initUiPrefs() {
+    for (const key of Object.values(UI_PREFS)) {
+      try {
+        if (Zotero.Prefs?.get?.(key, true) === undefined) {
+          Zotero.Prefs?.set?.(key, true, true);
+        }
+      } catch {}
+    }
   }
 
   /**

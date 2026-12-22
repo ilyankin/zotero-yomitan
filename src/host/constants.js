@@ -14,11 +14,19 @@ export const SETTINGS_TAB_ID = "yomitan-settings-tab";
 export const LEGAL_TAB_ID = "yomitan-legal-tab";
 export const DIAGNOSTICS_TAB_ID = "yomitan-diagnostics-tab";
 
+export const UI_PREFS = /** @type {const} */ ({
+  showToolbarButton: "extensions.yomitan.showToolbarButton",
+  showSelectionButton: "extensions.yomitan.showSelectionButton",
+  showContextMenu: "extensions.yomitan.showContextMenu",
+  showLookupHints: "extensions.yomitan.showLookupHints",
+});
+
 /** @type {Record<string, string>} */
 export const L10N_FALLBACKS = {
   "yomitan-menu-root": "Yomitan",
   "yomitan-menu-settings": "Settings & Dictionaries…",
   "yomitan-menu-lookup": "Look Up Selected Text",
+  "yomitan-menu-tools-diagnostics": "Diagnostics…",
   "yomitan-menu-diagnostics": "Yomitan — Diagnostics…",
   "yomitan-reader-lookup": "Look up in Yomitan",
   "yomitan-reader-lookup-button": "Yomitan",

@@ -727,6 +727,17 @@ try {
       `Expected localized Tools menu label, got: ${first.toolsMenuLabel}`,
     );
     assert.equal(first.prefPaneRegistered, true, "Expected Yomitan PreferencePane to be registered");
+    assert.equal(first.prefPaneCheck?.translated, true, "Expected PreferencePane Fluent labels to be translated");
+    assert.ok(
+      first.prefPaneCheck?.versionText?.includes(manifest.version),
+      `Expected PreferencePane version text to include ${manifest.version}, got: ${first.prefPaneCheck?.versionText}`,
+    );
+    assert.ok(first.prefPaneCheck?.statusText?.length > 0, "Expected PreferencePane status summary to be populated");
+    assert.equal(
+      first.prefPaneCheck?.toolbarToggled,
+      true,
+      "Expected PreferencePane checkbox to toggle reader toolbar button",
+    );
     assert.equal(first.shimManifestVersion, manifest.version);
     assert.ok(first.shimPlatformInfo && first.shimPlatformInfo.os && first.shimPlatformInfo.arch);
     assert.ok(typeof first.shimUiLocale === "string" && first.shimUiLocale.length > 0);
