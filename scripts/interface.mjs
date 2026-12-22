@@ -268,9 +268,13 @@ export function collectPageSelectors(page, html, css, modals, displayTemplates =
         "#diag-readers",
         "#diag-anki",
         "#diag-apis",
+        "#diag-extensions",
+        "#diag-errors",
         "#diag-markdown",
         "#diag-refresh-btn",
         "#diag-copy-btn",
+        "#diag-save-btn",
+        "#diag-issue-btn",
         "#diag-settings-btn",
       ]) {
         record(selector, doc.querySelectorAll(selector).length, {

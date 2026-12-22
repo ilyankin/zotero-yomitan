@@ -340,6 +340,7 @@ export interface DiagnosticsReport {
     pluginId: string;
     pluginVersion: string;
     upstreamRevision: string;
+    homepageUrl: string;
     zoteroVersion: string;
     geckoVersion: string;
     platform: PlatformInfo;
@@ -348,6 +349,7 @@ export interface DiagnosticsReport {
     uiLocale: string;
     menuMode: string;
     mainWindows: number;
+    debugLoggingEnabled: boolean;
     enabled: boolean;
     language: string;
   };
@@ -367,6 +369,7 @@ export interface DiagnosticsReport {
   settings: DiagnosticsSettingsSummary | null;
   extensions: DiagnosticsExtensionInfo[];
   recentErrors: string[];
+  debugLines: string[];
   anki: DiagnosticsAnkiStatus;
   apis: DiagnosticsApiCheck[];
 }

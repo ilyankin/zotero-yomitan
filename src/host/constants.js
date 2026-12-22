@@ -2,8 +2,10 @@ export const PLUGIN_ID = "yomitan@zotero.local";
 export const CHROME_PACKAGE = "yomitan";
 export const CHROME_BASE = `chrome://${CHROME_PACKAGE}/content/`;
 export const FTL_FILE = "yomitan.ftl";
+export const MENU_TOOLS_SEP_ID = "yomitan-tools-separator";
 export const MENU_SETTINGS_ID = "yomitan-settings-menu";
 export const MENU_LOOKUP_ID = "yomitan-lookup-menu";
+export const MENU_HELP_SEP_ID = "yomitan-help-separator";
 export const MENU_DIAGNOSTICS_ID = "yomitan-diagnostics-menu";
 export const BG_FRAME_ID = "yomitan-background-frame";
 export const POPUP_PANEL_ID = "yomitan-popup-panel";
@@ -25,4 +27,24 @@ export const L10N_FALLBACKS = {
   "yomitan-tab-diagnostics": "Yomitan — Diagnostics",
   "yomitan-toast-title": "Yomitan",
   "yomitan-toast-no-selection": "Select text in a reader to look it up in Yomitan.",
+  "yomitan-diag-title": "Yomitan for Zotero — Diagnostics",
+  "yomitan-diag-subtitle":
+    "Sanitized health check for bug reports. API keys, local profile paths, and document titles are excluded.",
+  "yomitan-diag-refresh": "Refresh",
+  "yomitan-diag-copy": "Copy Markdown Report",
+  "yomitan-diag-save": "Save Report…",
+  "yomitan-diag-report-bug": "Report Bug…",
+  "yomitan-diag-open-settings": "Open Settings",
+  "yomitan-diag-section-env": "Environment",
+  "yomitan-diag-section-backend": "Backend & Storage",
+  "yomitan-diag-section-dicts": "Dictionaries",
+  "yomitan-diag-section-readers": "Open Readers",
+  "yomitan-diag-section-anki": "AnkiConnect",
+  "yomitan-diag-section-apis": "Zotero API Self-Check",
+  "yomitan-diag-section-extensions": "Other Active Extensions",
+  "yomitan-diag-section-errors": "Recent Errors",
+  "yomitan-diag-section-markdown": "Markdown Report",
+  "yomitan-diag-copy-success": "Diagnostics report copied to clipboard.",
+  "yomitan-diag-copy-failed": "Failed to copy diagnostics report.",
+  "yomitan-diag-save-success": "Diagnostics report saved to file.",
 };

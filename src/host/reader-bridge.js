@@ -9,11 +9,15 @@ import {
 import {CHROME_BASE} from "./constants.js";
 import {isDeadObject, isWindowAlive} from "./platform.js";
 
-/** @param {unknown} error */
-function logUnexpectedReaderError(error) {
+/** @param {unknown} error @param {(err: unknown) => void} [reportError] */
+function logUnexpectedReaderError(error, reportError) {
   const msg = String(error || "");
   if (/dead object|Permission denied|SecurityError|NS_ERROR_NOT_INITIALIZED/i.test(msg)) return;
-  if (typeof Zotero !== "undefined") Zotero.logError(error);
+  if (typeof reportError === "function") {
+    reportError(error);
+  } else if (typeof Zotero !== "undefined") {
+    Zotero.logError(error);
+  }
 }
 
 /**
@@ -262,10 +266,10 @@ export class ReaderBridge {
                 this._readerHandleByWin.set(targetWin, typed);
               }
             })
-            .catch((error) => Zotero.logError(error));
+            .catch((error) => this._host.logError("reader-attach", error));
         }
       } catch (error) {
-        Zotero.logError(error);
+        this._host.logError("reader-attach", error);
       }
     };
 
@@ -311,7 +315,7 @@ export class ReaderBridge {
           this._attachToDocumentWindow(cw, hostWindow, reader, readerType, record);
           this._watchNestedIframes(cw, hostWindow, reader, readerType, record);
         } catch (error) {
-          logUnexpectedReaderError(error);
+          logUnexpectedReaderError(error, (err) => this._host.logError("reader-iframe", err));
         }
       };
 
@@ -407,7 +411,7 @@ export class ReaderBridge {
             }
           }
         } catch (error) {
-          logUnexpectedReaderError(error);
+          logUnexpectedReaderError(error, (err) => this._host.logError("reader-iframe", err));
         }
       }, 250);
       record.cleanups.push(() => {

@@ -10,10 +10,20 @@ import {
  * @param {string} method
  * @param {string} url
  * @param {import("../../types/runtime.js").HttpRequestOptions} options
- * @param {{resolveUserAgent: (mode: string, targetUrl: string) => string | null}} deps
+ * @param {{resolveUserAgent: (mode: string, targetUrl: string) => string | null, logError?: (error: unknown) => void}} deps
  * @returns {Promise<import("../../types/runtime.js").HttpResponse>}
  */
-export async function performHttpRequest(method, url, options = {}, {resolveUserAgent}) {
+export async function performHttpRequest(
+  method,
+  url,
+  options = {},
+  {
+    resolveUserAgent,
+    logError = (error) => {
+      if (typeof Zotero !== "undefined") Zotero.logError(error);
+    },
+  },
+) {
   const normalizedMethod = String(method || "GET")
     .trim()
     .toUpperCase();
@@ -196,7 +206,7 @@ export async function performHttpRequest(method, url, options = {}, {resolveUser
           }
         });
       } catch (err) {
-        Zotero.logError(err);
+        logError(err);
       }
     },
     /** @param {() => void} cancel */

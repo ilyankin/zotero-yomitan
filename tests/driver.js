@@ -776,7 +776,7 @@ async function cyclePlugin(win) {
     "plugin tabs removed",
   );
   const stale = win.document.querySelector(
-    "#yomitan-background-frame, #yomitan-popup-panel, #yomitan-settings-iframe, #yomitan-legal-iframe, #yomitan-diagnostics-iframe, #yomitan-settings-menu, #yomitan-lookup-menu, #yomitan-diagnostics-menu",
+    "#yomitan-background-frame, #yomitan-popup-panel, #yomitan-settings-iframe, #yomitan-legal-iframe, #yomitan-diagnostics-iframe, #yomitan-tools-separator, #yomitan-settings-menu, #yomitan-lookup-menu, #yomitan-help-separator, #yomitan-diagnostics-menu",
   );
   if (stale || win.__yomitanOnTabSelect || win.__yomitanOnDeactivate || contexts.size || records.size || popups.size) {
     throw new Error("Leaked plugin state on disable: " + (stale?.id || "listeners or contexts"));
@@ -1283,7 +1283,11 @@ async function exercise() {
     screenshotDataUrl.startsWith("data:image/png;base64,") &&
     screenshotDataUrl.length > 200;
 
-  // Verify Yomitan Diagnostics tab loads, reports dictionaries/readers/APIs, and never leaks Anki API keys.
+  // Verify Yomitan Diagnostics tab loads, captures sanitized errors, reports dictionaries/readers/APIs, and never leaks secrets.
+  Zotero.Yomitan.recordError(
+    "selftest",
+    new Error("Probe error at file:///C:/Users/alice/secret.pdf?apiKey=secret-test-key"),
+  );
   Zotero.Yomitan.openDiagnostics();
   const diagWin = await waitFor(
     () => {
@@ -1304,13 +1308,24 @@ async function exercise() {
     diagnosticsReport?.backend?.ready &&
     diagnosticsReport.environment?.geckoVersion &&
     diagnosticsReport.environment?.upstreamRevision &&
+    typeof diagnosticsReport.environment?.debugLoggingEnabled === "boolean" &&
+    Array.isArray(diagnosticsReport.debugLines) &&
     diagnosticsReport.settings &&
     diagnosticsReport.extensions.some((ext) => ext.id === "driver@zotero.local") &&
     diagnosticsReport.dictionaries.some((d) => d.title === "Test Dictionary") &&
     diagnosticsReport.readers.length > 0 &&
+    diagnosticsReport.recentErrors.some((line) =>
+      line.includes("file:///C:/Users/<user>/secret.pdf?apiKey=<redacted>"),
+    ) &&
+    diagWin.document.getElementById("diag-save-btn") &&
+    diagWin.document.getElementById("diag-issue-btn") &&
+    diagWin.document.getElementById("diag-extensions")?.textContent?.includes("driver@zotero.local") &&
+    diagWin.document.getElementById("diag-errors")?.textContent?.includes("file:///C:/Users/<user>/secret.pdf") &&
     diagnosticsMarkdown.includes("Yomitan for Zotero — Diagnostics Report") &&
     diagnosticsMarkdown.includes("<details><summary>Other Active Zotero Extensions") &&
     diagnosticsMarkdown.includes("<details><summary>Scanning &amp; Popup Settings</summary>") &&
+    diagnosticsMarkdown.includes("<details><summary>Recent Zotero Debug Lines") &&
+    !diagnosticsMarkdown.includes("alice") &&
     !diagnosticsMarkdown.includes("secret-test-key"),
   );
   const contextMenuEnabledDefault = Zotero.Yomitan.isContextMenuEnabled("pdf");

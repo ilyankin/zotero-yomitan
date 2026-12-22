@@ -19,6 +19,8 @@
         <div class="diag-actions">
           <button id="diag-refresh-btn" type="button" class="diag-btn">Refresh</button>
           <button id="diag-copy-btn" type="button" class="diag-btn diag-btn-primary">Copy Markdown Report</button>
+          <button id="diag-save-btn" type="button" class="diag-btn">Save Report…</button>
+          <button id="diag-issue-btn" type="button" class="diag-btn">Report Bug…</button>
           <button id="diag-settings-btn" type="button" class="diag-btn">Open Settings</button>
         </div>
       </header>
@@ -27,48 +29,60 @@
 
       <section id="diag-summary" class="diag-grid" aria-label="Diagnostics summary">
         <article class="diag-card">
-          <h2>Environment</h2>
+          <h2 id="diag-heading-env">Environment</h2>
           <dl id="diag-env" class="diag-list">
             <dt>Status</dt>
             <dd>Loading…</dd>
           </dl>
         </article>
         <article class="diag-card">
-          <h2>Backend &amp; Storage</h2>
+          <h2 id="diag-heading-backend">Backend &amp; Storage</h2>
           <dl id="diag-backend" class="diag-list">
             <dt>Status</dt>
             <dd>Loading…</dd>
           </dl>
         </article>
         <article class="diag-card">
-          <h2>Dictionaries</h2>
+          <h2 id="diag-heading-dicts">Dictionaries</h2>
           <ul id="diag-dicts" class="diag-items">
             <li>Loading…</li>
           </ul>
         </article>
         <article class="diag-card">
-          <h2>Open Readers</h2>
+          <h2 id="diag-heading-readers">Open Readers</h2>
           <ul id="diag-readers" class="diag-items">
             <li>Loading…</li>
           </ul>
         </article>
         <article class="diag-card">
-          <h2>AnkiConnect</h2>
+          <h2 id="diag-heading-anki">AnkiConnect</h2>
           <dl id="diag-anki" class="diag-list">
             <dt>Status</dt>
             <dd>Loading…</dd>
           </dl>
         </article>
         <article class="diag-card">
-          <h2>Zotero API Self-Check</h2>
+          <h2 id="diag-heading-apis">Zotero API Self-Check</h2>
           <ul id="diag-apis" class="diag-items">
+            <li>Loading…</li>
+          </ul>
+        </article>
+        <article class="diag-card">
+          <h2 id="diag-heading-extensions">Other Active Extensions</h2>
+          <ul id="diag-extensions" class="diag-items">
+            <li>Loading…</li>
+          </ul>
+        </article>
+        <article class="diag-card">
+          <h2 id="diag-heading-errors">Recent Errors</h2>
+          <ul id="diag-errors" class="diag-items">
             <li>Loading…</li>
           </ul>
         </article>
       </section>
 
       <section class="diag-card diag-report-card">
-        <h2>Markdown Report</h2>
+        <h2 id="diag-heading-markdown">Markdown Report</h2>
         <pre id="diag-markdown" class="diag-markdown">Collecting diagnostics…</pre>
       </section>
     </main>

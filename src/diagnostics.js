@@ -1,5 +1,5 @@
-import {resolveHost} from "./chrome-shim.js";
-import {formatBytes, formatDiagnosticsMarkdown} from "./core/diagnostics.js";
+import {installWindowErrorCapture, resolveHost} from "./chrome-shim.js";
+import {buildIssueReportUrl, formatBytes, formatDiagnosticsMarkdown} from "./core/diagnostics.js";
 
 /**
  * @param {HTMLElement | null} listEl
@@ -45,6 +45,34 @@ async function readUpstreamRevision() {
   }
 }
 
+/** @param {import("./host/host.js").YomitanHost} host */
+function applyLocalization(host) {
+  /** @type {Array<[string, string]>} */
+  const textBindings = [
+    ["diag-title", "yomitan-diag-title"],
+    ["diag-subtitle", "yomitan-diag-subtitle"],
+    ["diag-refresh-btn", "yomitan-diag-refresh"],
+    ["diag-copy-btn", "yomitan-diag-copy"],
+    ["diag-save-btn", "yomitan-diag-save"],
+    ["diag-issue-btn", "yomitan-diag-report-bug"],
+    ["diag-settings-btn", "yomitan-diag-open-settings"],
+    ["diag-heading-env", "yomitan-diag-section-env"],
+    ["diag-heading-backend", "yomitan-diag-section-backend"],
+    ["diag-heading-dicts", "yomitan-diag-section-dicts"],
+    ["diag-heading-readers", "yomitan-diag-section-readers"],
+    ["diag-heading-anki", "yomitan-diag-section-anki"],
+    ["diag-heading-apis", "yomitan-diag-section-apis"],
+    ["diag-heading-extensions", "yomitan-diag-section-extensions"],
+    ["diag-heading-errors", "yomitan-diag-section-errors"],
+    ["diag-heading-markdown", "yomitan-diag-section-markdown"],
+  ];
+  document.title = host.l10n("yomitan-diag-title");
+  for (const [elId, key] of textBindings) {
+    const el = document.getElementById(elId);
+    if (el) el.textContent = host.l10n(key);
+  }
+}
+
 /** @param {import("../types/runtime.js").DiagnosticsReport} report */
 function renderReport(report) {
   const env = report.environment;
@@ -54,8 +82,8 @@ function renderReport(report) {
     ["Platform", `${env.platform.os} (${env.platform.arch}), DPR ${env.devicePixelRatio}x, ${env.theme}`],
     ["UI Locale", env.uiLocale],
     ["Menu", `${env.menuMode} (${env.mainWindows} window${env.mainWindows === 1 ? "" : "s"})`],
+    ["Debug Log", env.debugLoggingEnabled ? "Enabled" : "Disabled"],
     ["Enabled", `${env.enabled ? "Yes" : "No"} (${env.language})`],
-    ["Extensions", `${report.extensions.length} other active`],
   ]);
   if (env.upstreamRevision) {
     envRows.splice(1, 0, ["Upstream", env.upstreamRevision]);
@@ -121,14 +149,31 @@ function renderReport(report) {
     document.getElementById("diag-apis"),
     report.apis.map((api) => `${api.available ? "PASS" : "MISSING"}  ${api.name}`),
   );
+
+  renderBulletList(
+    document.getElementById("diag-extensions"),
+    report.extensions.length > 0
+      ? report.extensions.map((ext) => `${ext.name} (${ext.id}) v${ext.version || "?"}`)
+      : ["None"],
+  );
+
+  renderBulletList(
+    document.getElementById("diag-errors"),
+    report.recentErrors.length > 0 ? report.recentErrors : ["No recent errors recorded"],
+  );
 }
 
 async function init() {
   const host = resolveHost(window);
+  installWindowErrorCapture(host, window, "diagnostics");
+  applyLocalization(host);
+
   const statusEl = document.getElementById("diag-copy-status");
   const markdownEl = document.getElementById("diag-markdown");
   const refreshBtn = document.getElementById("diag-refresh-btn");
   const copyBtn = document.getElementById("diag-copy-btn");
+  const saveBtn = document.getElementById("diag-save-btn");
+  const issueBtn = document.getElementById("diag-issue-btn");
   const settingsBtn = document.getElementById("diag-settings-btn");
   const upstreamRevision = await readUpstreamRevision();
 
@@ -163,12 +208,30 @@ async function init() {
       } catch {}
     }
     if (statusEl) {
-      statusEl.textContent = copied ? "Diagnostics report copied to clipboard." : "Failed to copy diagnostics report.";
+      statusEl.textContent = host.l10n(copied ? "yomitan-diag-copy-success" : "yomitan-diag-copy-failed");
+    }
+  }
+
+  async function saveReport() {
+    if (!lastMarkdown) return;
+    const dateStamp = (lastReport?.generatedAt || new Date().toISOString()).slice(0, 10);
+    const saved = await host.saveTextToFile(window, lastMarkdown, `yomitan-diagnostics-${dateStamp}.md`);
+    if (statusEl && saved) {
+      statusEl.textContent = host.l10n("yomitan-diag-save-success");
     }
   }
 
   copyBtn?.addEventListener("click", () => {
     void copyReport();
+  });
+
+  saveBtn?.addEventListener("click", () => {
+    void saveReport();
+  });
+
+  issueBtn?.addEventListener("click", () => {
+    const issueUrl = buildIssueReportUrl(lastReport?.environment?.homepageUrl || host.homepageUrl);
+    if (issueUrl) host.openExternalUrl(issueUrl);
   });
 
   settingsBtn?.addEventListener("click", () => {

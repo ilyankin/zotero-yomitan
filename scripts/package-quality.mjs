@@ -17,6 +17,7 @@ const privateReaderFields = new Set([
 ]);
 
 const zoteroApiNamespaces = new Set([
+  "Debug",
   "Groups",
   "HTTP",
   "Items",
@@ -32,6 +33,8 @@ const zoteroApiNamespaces = new Set([
 // Any new Zotero.* usage or unisolated internal API fails verify:zotero-api until reviewed.
 const zoteroApiRegistry = new Map(
   Object.entries({
+    "Zotero.Debug.enabled": "documented",
+    "Zotero.Debug.getConsoleViewerOutput": "documented",
     "Zotero.Groups.getGroupIDFromLibraryID": "documented",
     "Zotero.HTTP.CancelledException": "documented",
     "Zotero.HTTP.TimeoutException": "documented",
@@ -51,6 +54,7 @@ const zoteroApiRegistry = new Map(
     "Zotero.Reader.getByTabID": "documented",
     "Zotero.Reader.registerEventListener": "documented",
     "Zotero.Reader.unregisterEventListener": "documented",
+    "Zotero.debug": "documented",
     "Zotero.getErrors": "documented",
     "Zotero.getMainWindow": "documented",
     "Zotero.getMainWindows": "documented",

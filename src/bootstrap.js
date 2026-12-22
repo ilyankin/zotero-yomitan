@@ -6,8 +6,10 @@ import {
   FTL_FILE,
   L10N_FALLBACKS,
   MENU_DIAGNOSTICS_ID,
+  MENU_HELP_SEP_ID,
   MENU_LOOKUP_ID,
   MENU_SETTINGS_ID,
+  MENU_TOOLS_SEP_ID,
   PLUGIN_ID,
   POPUP_PANEL_ID,
 } from "./host/constants.js";
@@ -163,22 +165,26 @@ function createToolbarButton(doc) {
   return btn;
 }
 
-function registerToolsMenu() {
+function registerMenus() {
   if (!Zotero.MenuManager?.registerMenu) return;
+  const menuIcon = CHROME_BASE + "images/icon48.png";
   try {
-    const id = Zotero.MenuManager.registerMenu({
+    const toolsId = Zotero.MenuManager.registerMenu({
       menuID: "yomitan-tools-menu",
       pluginID: PLUGIN_ID,
       target: "main/menubar/tools",
       menus: [
+        {menuType: "separator"},
         {
           menuType: "menuitem",
           l10nID: "yomitan-menu-settings",
+          icon: menuIcon,
           onCommand: () => host?.openSettings(),
         },
         {
           menuType: "menuitem",
           l10nID: "yomitan-menu-lookup",
+          icon: menuIcon,
           onCommand: (event) => {
             const target = event?.target;
             const win = getTopChromeWindow(target instanceof Node ? target.ownerDocument?.defaultView : null);
@@ -192,20 +198,41 @@ function registerToolsMenu() {
             }
           },
         },
+      ],
+    });
+    const helpId = Zotero.MenuManager.registerMenu({
+      menuID: "yomitan-help-menu",
+      pluginID: PLUGIN_ID,
+      target: "main/menubar/help",
+      menus: [
+        {menuType: "separator"},
         {
           menuType: "menuitem",
           l10nID: "yomitan-menu-diagnostics",
+          icon: menuIcon,
           onCommand: () => host?.openDiagnostics(),
         },
       ],
     });
-    if (id) {
-      registeredMenuIDs.push(id);
+    if (toolsId) registeredMenuIDs.push(toolsId);
+    if (helpId) registeredMenuIDs.push(helpId);
+    if (toolsId && helpId) {
       useMenuManager = true;
       if (host) host.menuMode = "MenuManager";
+    } else if (registeredMenuIDs.length > 0 && Zotero.MenuManager?.unregisterMenu) {
+      for (const id of registeredMenuIDs.splice(0)) {
+        try {
+          Zotero.MenuManager.unregisterMenu(id);
+        } catch {}
+      }
+      useMenuManager = false;
     }
   } catch (error) {
-    Zotero.logError(error);
+    if (host) {
+      host.logError("menu", error);
+    } else {
+      Zotero.logError(error);
+    }
     useMenuManager = false;
   }
 }
@@ -225,6 +252,7 @@ export function startup({id, version, rootURI}) {
     rootURI,
   });
   host.initStoragePath();
+  host.debugLog(`startup v${host.pluginVersion}`);
   Zotero.Yomitan = host;
 
   // Insert Fluent localization into already-open windows before registering MenuManager items.
@@ -234,7 +262,7 @@ export function startup({id, version, rootURI}) {
     } catch {}
   }
 
-  registerToolsMenu();
+  registerMenus();
   registerReaderHooks();
 
   if (Zotero.PreferencePanes?.register) {
@@ -253,9 +281,9 @@ export function startup({id, version, rootURI}) {
             if (host) host.prefPaneID = paneId;
           }
         })
-        .catch((error) => Zotero.logError(error));
+        .catch((error) => (host ? host.logError("prefpane", error) : Zotero.logError(error)));
     } catch (error) {
-      Zotero.logError(error);
+      host.logError("prefpane", error);
     }
   }
 
@@ -294,8 +322,12 @@ export function onMainWindowLoad({window}) {
 
   // Fallback for Zotero 7 where Zotero.MenuManager is unavailable.
   if (!useMenuManager) {
-    const menu = doc.getElementById("menu_ToolsPopup");
-    if (menu && !doc.getElementById(MENU_SETTINGS_ID)) {
+    const toolsMenu = doc.getElementById("menu_ToolsPopup");
+    if (toolsMenu && !doc.getElementById(MENU_SETTINGS_ID)) {
+      const toolsSep = doc.createXULElement("menuseparator");
+      toolsSep.id = MENU_TOOLS_SEP_ID;
+      toolsMenu.append(toolsSep);
+
       const settingsItem = doc.createXULElement("menuitem");
       settingsItem.id = MENU_SETTINGS_ID;
       settingsItem.setAttribute("data-l10n-id", "yomitan-menu-settings");
@@ -304,7 +336,7 @@ export function onMainWindowLoad({window}) {
         host?.l10n("yomitan-menu-settings") || L10N_FALLBACKS["yomitan-menu-settings"],
       );
       settingsItem.addEventListener("command", () => host?.openSettings());
-      menu.append(settingsItem);
+      toolsMenu.append(settingsItem);
 
       const lookupItem = doc.createXULElement("menuitem");
       lookupItem.id = MENU_LOOKUP_ID;
@@ -320,7 +352,14 @@ export function onMainWindowLoad({window}) {
           }
         }
       });
-      menu.append(lookupItem);
+      toolsMenu.append(lookupItem);
+    }
+
+    const helpMenu = doc.getElementById("menu_HelpPopup");
+    if (helpMenu && !doc.getElementById(MENU_DIAGNOSTICS_ID)) {
+      const helpSep = doc.createXULElement("menuseparator");
+      helpSep.id = MENU_HELP_SEP_ID;
+      helpMenu.append(helpSep);
 
       const diagItem = doc.createXULElement("menuitem");
       diagItem.id = MENU_DIAGNOSTICS_ID;
@@ -330,7 +369,7 @@ export function onMainWindowLoad({window}) {
         host?.l10n("yomitan-menu-diagnostics") || L10N_FALLBACKS["yomitan-menu-diagnostics"],
       );
       diagItem.addEventListener("command", () => host?.openDiagnostics());
-      menu.append(diagItem);
+      helpMenu.append(diagItem);
     }
   }
 
@@ -357,7 +396,15 @@ export function onMainWindowUnload({window}) {
   if (!window || isDeadObject(window)) return;
   const doc = window.document;
   host?.onHostWindowUnload(window);
-  for (const id of [MENU_SETTINGS_ID, MENU_LOOKUP_ID, MENU_DIAGNOSTICS_ID, POPUP_PANEL_ID, BG_FRAME_ID]) {
+  for (const id of [
+    MENU_TOOLS_SEP_ID,
+    MENU_SETTINGS_ID,
+    MENU_LOOKUP_ID,
+    MENU_HELP_SEP_ID,
+    MENU_DIAGNOSTICS_ID,
+    POPUP_PANEL_ID,
+    BG_FRAME_ID,
+  ]) {
     doc?.getElementById?.(id)?.remove();
   }
   doc?.querySelector?.(`link[href="${FTL_FILE}"]`)?.remove();
@@ -413,6 +460,7 @@ export function shutdown(_data, reason) {
   }
 
   for (const reader of getOpenReaders()) clearReaderButtons(reader);
+  host?.debugLog("shutdown");
   host?.closePluginTabs();
   host?.cleanupAll();
   for (const window of Zotero.getMainWindows?.() || []) onMainWindowUnload({window});

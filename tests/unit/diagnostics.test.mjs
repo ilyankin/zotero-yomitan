@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {describe, it} from "node:test";
 import {
+  buildIssueReportUrl,
   formatBytes,
   formatDiagnosticsMarkdown,
   sanitizeAnkiServerUrl,
@@ -32,12 +33,14 @@ describe("sanitizeDiagnosticText", () => {
       "Error at file:///Users/<user>/Zotero/profile/yomitan.json | line 2",
     );
     assert.equal(
-      sanitizeDiagnosticText("Failed /home/bob/data and C:\\Users\\carol\\AppData"),
-      "Failed /home/<user>/data and C:\\Users\\<user>\\AppData",
+      sanitizeDiagnosticText("Failed /home/bob/data and C:\\Users\\carol\\AppData and file:///C:/Users/dave/doc.pdf"),
+      "Failed /home/<user>/data and C:\\Users\\<user>\\AppData and file:///C:/Users/<user>/doc.pdf",
     );
     assert.equal(
-      sanitizeDiagnosticText('POST https://me:pw@host.test/api?apiKey=abc123 {"apiKey":"secret99"}'),
-      'POST https://<redacted>@host.test/api?apiKey=<redacted> {"apiKey":"<redacted>"}',
+      sanitizeDiagnosticText(
+        'POST https://me:pw@host.test/api?apiKey=abc123 Authorization: Bearer tok_999 {"apiKey":"secret99"}',
+      ),
+      'POST https://<redacted>@host.test/api?apiKey=<redacted> Authorization: Bearer <redacted> {"apiKey":"<redacted>"}',
     );
     assert.equal(sanitizeDiagnosticText(""), "");
     const longText = "x".repeat(500);
@@ -58,6 +61,22 @@ describe("formatBytes", () => {
   });
 });
 
+describe("buildIssueReportUrl", () => {
+  it("builds a GitHub bug form URL from a repository homepage and handles fallbacks", () => {
+    assert.equal(
+      buildIssueReportUrl("https://github.com/example/zotero-yomitan/"),
+      "https://github.com/example/zotero-yomitan/issues/new?template=bug_report.yml",
+    );
+    assert.equal(
+      buildIssueReportUrl("https://github.com/example/zotero-yomitan/tree/main"),
+      "https://github.com/example/zotero-yomitan/issues/new?template=bug_report.yml",
+    );
+    assert.equal(buildIssueReportUrl("https://example.org/help"), "https://example.org/help");
+    assert.equal(buildIssueReportUrl("javascript:alert(1)"), "");
+    assert.equal(buildIssueReportUrl(""), "");
+  });
+});
+
 describe("formatDiagnosticsMarkdown", () => {
   const baseReport = {
     generatedAt: "2026-12-22T10:00:00.000Z",
@@ -65,6 +84,7 @@ describe("formatDiagnosticsMarkdown", () => {
       pluginId: "yomitan@zotero.local",
       pluginVersion: "0.2.0",
       upstreamRevision: "93f66dd291bf",
+      homepageUrl: "https://github.com/example/zotero-yomitan",
       zoteroVersion: "10.0.11",
       geckoVersion: "140.17.0",
       platform: {os: "mac", arch: "arm64"},
@@ -73,6 +93,7 @@ describe("formatDiagnosticsMarkdown", () => {
       uiLocale: "en-US",
       menuMode: "MenuManager",
       mainWindows: 1,
+      debugLoggingEnabled: true,
       enabled: true,
       language: "ja",
     },
@@ -109,6 +130,7 @@ describe("formatDiagnosticsMarkdown", () => {
     },
     extensions: [{id: "better-notes@example", name: "Better Notes", version: "2.1.0"}],
     recentErrors: ["reader(pdf): Error at /Users/alice/test.pdf"],
+    debugLines: ["[Yomitan] backend ready for file:///C:/Users/alice/storage.json"],
     anki: {
       enabled: true,
       status: "ok",
@@ -140,6 +162,9 @@ describe("formatDiagnosticsMarkdown", () => {
     assert.match(md, /\*\*Better Notes\*\* \(`better-notes@example`\) v2\.1\.0/);
     assert.match(md, /<details><summary>Recent Plugin Errors \(1\)<\/summary>/);
     assert.match(md, /\/Users\/<user>\/test\.pdf/);
+    assert.match(md, /Zotero Debug Logging:\*\* enabled/);
+    assert.match(md, /<details><summary>Recent Zotero Debug Lines \(1\)<\/summary>/);
+    assert.match(md, /file:\/\/\/C:\/Users\/<user>\/storage\.json/);
     assert.equal(md.includes("alice"), false);
   });
 
@@ -151,6 +176,7 @@ describe("formatDiagnosticsMarkdown", () => {
         upstreamRevision: "",
         zoteroVersion: "",
         geckoVersion: "",
+        debugLoggingEnabled: false,
         enabled: false,
       },
       backend: {
@@ -167,15 +193,18 @@ describe("formatDiagnosticsMarkdown", () => {
       settings: null,
       extensions: [],
       recentErrors: [],
+      debugLines: [],
       anki: {enabled: false, status: "disabled", server: "", version: null, error: null},
     });
     assert.match(disabledMd, /Zotero:\*\* unknown/);
+    assert.match(disabledMd, /Zotero Debug Logging:\*\* disabled/);
     assert.match(disabledMd, /Yomitan Enabled:\*\* no/);
     assert.match(disabledMd, /Storage File:\*\* unconfigured/);
     assert.match(disabledMd, /_\(none installed\)_/);
     assert.match(disabledMd, /_\(no readers open\)_/);
     assert.match(disabledMd, /_\(none\)_/);
     assert.match(disabledMd, /_\(no recent errors recorded\)_/);
+    assert.match(disabledMd, /no \[Yomitan\] debug lines captured/);
     assert.match(disabledMd, /Status:\*\* disabled/);
 
     const errorMd = formatDiagnosticsMarkdown({

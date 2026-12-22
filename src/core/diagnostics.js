@@ -33,10 +33,11 @@ export function sanitizeDiagnosticText(raw) {
     .trim();
   if (!text) return "";
   text = text
-    .replace(/(file:\/\/)?\/Users\/[^/\s"')]+/g, "$1/Users/<user>")
-    .replace(/(file:\/\/)?\/home\/[^/\s"')]+/g, "$1/home/<user>")
-    .replace(/([A-Za-z]:\\Users\\)[^\\\s"')]+/g, "$1<user>")
+    .replace(/(file:\/\/)?\/Users\/[^/\s"')]+/gi, "$1/Users/<user>")
+    .replace(/(file:\/\/)?\/home\/[^/\s"')]+/gi, "$1/home/<user>")
+    .replace(/(file:\/\/\/)?([A-Za-z]:[/\\]Users[/\\])[^/\\\s"')]+/gi, "$1$2<user>")
     .replace(/(https?:\/\/)[^/\s@]+@/gi, "$1<redacted>@")
+    .replace(/(Authorization\s*:\s*(?:Bearer|Basic)\s+)[^\s"',}]+/gi, "$1<redacted>")
     .replace(/([?&](?:api[-_]?key|key|token|secret|password|auth)=)[^&\s"')]+/gi, "$1<redacted>")
     .replace(/("(?:apiKey|key|token|secret|password)"\s*:\s*")[^"]+(")/gi, "$1<redacted>$2");
   if (text.length > 400) {
@@ -60,6 +61,30 @@ export function formatBytes(bytes) {
     unitIdx++;
   }
   return `${value.toFixed(value >= 100 ? 0 : 1)} ${units[unitIdx]}`;
+}
+
+/**
+ * Build the GitHub issue creation URL from a repository homepage URL.
+ *
+ * @param {unknown} homepageUrl
+ * @returns {string}
+ */
+export function buildIssueReportUrl(homepageUrl) {
+  const str = String(homepageUrl ?? "").trim();
+  if (!str) return "";
+  try {
+    const parsed = new URL(str);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return "";
+    if (parsed.hostname.toLowerCase() === "github.com") {
+      const segments = parsed.pathname.replace(/\/+$/, "").split("/").filter(Boolean);
+      if (segments.length >= 2) {
+        return `https://github.com/${segments[0]}/${segments[1]}/issues/new?template=bug_report.yml`;
+      }
+    }
+    return parsed.href;
+  } catch {
+    return "";
+  }
 }
 
 /**
@@ -91,6 +116,7 @@ export function formatDiagnosticsMarkdown(report) {
     `- **Platform:** ${env.platform.os} (${env.platform.arch}), DPR ${env.devicePixelRatio}x, theme \`${env.theme}\``,
     `- **UI Locale:** ${env.uiLocale}`,
     `- **Menu Integration:** ${env.menuMode} (${env.mainWindows} main window(s))`,
+    `- **Zotero Debug Logging:** ${env.debugLoggingEnabled ? "enabled" : "disabled"}`,
     `- **Yomitan Enabled:** ${env.enabled ? "yes" : "no"} (language: \`${env.language}\`)`,
     "",
     "#### Backend & Storage",
@@ -175,6 +201,17 @@ export function formatDiagnosticsMarkdown(report) {
   } else {
     for (const err of report.recentErrors) {
       lines.push(`- ${sanitizeDiagnosticText(err)}`);
+    }
+  }
+  lines.push("", "</details>");
+
+  const debugLines = report.debugLines || [];
+  lines.push("", `<details><summary>Recent Zotero Debug Lines (${debugLines.length})</summary>`, "");
+  if (debugLines.length === 0) {
+    lines.push("- _(no [Yomitan] debug lines captured; enable Help -> Debug Output Logging to record verbose logs)_");
+  } else {
+    for (const line of debugLines) {
+      lines.push(`- ${sanitizeDiagnosticText(line)}`);
     }
   }
   lines.push("", "</details>");

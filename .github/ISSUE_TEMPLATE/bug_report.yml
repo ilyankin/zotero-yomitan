@@ -7,14 +7,28 @@ body:
     attributes:
       value: |
         Please attach the sanitized diagnostics report from Zotero:
-        **Tools → Yomitan — Diagnostics… → Copy Markdown Report**.
+        **Help → Yomitan — Diagnostics… → Copy Markdown Report** (or **Save Report…**).
+        You can also open Diagnostics from **Settings → Yomitan → Diagnostics…**.
         API keys, local profile paths, and document titles are automatically excluded.
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Pre-flight checklist
+      options:
+        - label: I have searched existing issues to avoid duplicates
+          required: true
+        - label: I am using the latest compatible version of Zotero and Yomitan for Zotero
+          required: true
+        - label: I checked whether disabling other Zotero plugins resolves the issue (optional if unrelated)
+          required: false
 
   - type: dropdown
     id: area
     attributes:
       label: Area
       options:
+        - Startup / Installation
         - PDF Reader
         - EPUB Reader
         - Web Snapshot Reader
@@ -47,8 +61,18 @@ body:
   - type: textarea
     id: diagnostics
     attributes:
-      label: Diagnostics Report
-      description: Paste the output of Tools → Yomitan — Diagnostics… → Copy Markdown Report.
+      label: Diagnostics Report or Zotero Debug Output
+      description: |
+        Paste the output of **Help → Yomitan — Diagnostics… → Copy Markdown Report**.
+        If Yomitan failed to load on startup, paste relevant errors from **Tools → Developer → Error Console** or **Help → Debug Output Logging → View Output**.
       placeholder: "### Yomitan for Zotero — Diagnostics Report ..."
     validations:
       required: true
+
+  - type: textarea
+    id: additional-context
+    attributes:
+      label: Additional context (optional)
+      description: Screenshots, sample document details, or exported Yomitan settings JSON (without Anki API keys) if relevant.
+    validations:
+      required: false

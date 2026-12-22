@@ -87,7 +87,9 @@ export class YomitanHost {
     /** @type {(() => void) | null} */
     this._activeHighlightClearer = null;
 
-    this._storage = createStorageManager();
+    this._storage = createStorageManager({
+      logError: (error) => this.logError("storage", error),
+    });
     this.storageLocal = this._storage.storageLocal;
     this.storageSession = this._storage.storageSession;
 
@@ -137,7 +139,7 @@ export class YomitanHost {
       pw.startCloseTimer(closeTime);
       return pw;
     } catch (error) {
-      Zotero.logError(error);
+      this.logError("toast", error);
       return null;
     }
   }
@@ -214,12 +216,14 @@ export class YomitanHost {
   markBackendReady(backend) {
     this._backend = backend;
     this._backendReady = true;
+    this.debugLog("backend ready");
     for (const resolve of this._backendReadyResolvers.splice(0)) resolve(backend);
     this._backendReadyRejecters.length = 0;
   }
 
   /** @param {unknown} error */
   markBackendFailed(error) {
+    this.logError("backend", error);
     for (const reject of this._backendReadyRejecters.splice(0)) reject(error);
     this._backendReadyResolvers.length = 0;
   }
@@ -261,7 +265,7 @@ export class YomitanHost {
                 .catch(() => {});
             }
           } catch (error) {
-            Zotero.logError(error);
+            this.logError("runtime", error);
           }
           if (responded && !isBroadcast) return;
         }
@@ -524,9 +528,18 @@ export class YomitanHost {
       helper.copyString(String(text ?? ""));
       return true;
     } catch (error) {
-      Zotero.logError(error);
+      this.logError("clipboard", error);
       return false;
     }
+  }
+
+  /** @param {string} message */
+  debugLog(message) {
+    try {
+      if (typeof Zotero !== "undefined" && typeof Zotero.debug === "function") {
+        Zotero.debug(`[Yomitan] ${message}`);
+      }
+    } catch {}
   }
 
   /**
@@ -542,6 +555,21 @@ export class YomitanHost {
     if (this._recentErrors.length > 20) {
       this._recentErrors.shift();
     }
+  }
+
+  /**
+   * Log an error to Zotero's error console and record it in the diagnostics ring buffer.
+   *
+   * @param {string} source
+   * @param {unknown} error
+   */
+  logError(source, error) {
+    this.recordError(source, error);
+    try {
+      if (typeof Zotero !== "undefined" && typeof Zotero.logError === "function") {
+        Zotero.logError(error instanceof Error ? error : new Error(`[Yomitan][${source}] ${String(error)}`));
+      }
+    } catch {}
   }
 
   /** @returns {Promise<import("../../types/runtime.js").DiagnosticsReport>} */
@@ -742,6 +770,24 @@ export class YomitanHost {
       }
     }
 
+    const debugLoggingEnabled = Boolean(typeof Zotero !== "undefined" && Zotero.Debug?.enabled);
+    /** @type {string[]} */
+    const debugLines = [];
+    try {
+      const consoleOutput = typeof Zotero !== "undefined" ? Zotero.Debug?.getConsoleViewerOutput?.() : null;
+      if (Array.isArray(consoleOutput) && consoleOutput.length > 0) {
+        const start = Math.max(0, consoleOutput.length - 5000);
+        for (let i = consoleOutput.length - 1; i >= start && debugLines.length < 25; i--) {
+          const line = String(consoleOutput[i] || "");
+          if (/\[Yomitan\]/i.test(line)) {
+            const clean = sanitizeDiagnosticText(line);
+            if (clean) debugLines.push(clean);
+          }
+        }
+        debugLines.reverse();
+      }
+    } catch {}
+
     /** @type {import("../../types/runtime.js").DiagnosticsApiCheck[]} */
     const apis = [
       {
@@ -763,6 +809,7 @@ export class YomitanHost {
         pluginId: this.pluginId,
         pluginVersion: this.pluginVersion,
         upstreamRevision: "",
+        homepageUrl: this.homepageUrl,
         zoteroVersion: typeof Zotero !== "undefined" ? String(Zotero.version || "") : "",
         geckoVersion,
         platform: this.platformInfo,
@@ -771,6 +818,7 @@ export class YomitanHost {
         uiLocale: this.uiLocale,
         menuMode: this.menuMode,
         mainWindows,
+        debugLoggingEnabled,
         enabled,
         language,
       },
@@ -790,6 +838,7 @@ export class YomitanHost {
       settings,
       extensions,
       recentErrors,
+      debugLines,
       anki,
       apis,
     };
@@ -814,7 +863,7 @@ export class YomitanHost {
     try {
       Zotero.launchURL(url);
     } catch (error) {
-      Zotero.logError(error);
+      this.logError("external-url", error);
     }
   }
 
@@ -839,6 +888,7 @@ export class YomitanHost {
   httpRequest(method, url, options = {}) {
     return performHttpRequest(method, url, options, {
       resolveUserAgent: (mode, targetUrl) => this.resolveHttpUserAgent(mode, targetUrl),
+      logError: (error) => this.logError("http", error),
     });
   }
 
@@ -868,6 +918,31 @@ export class YomitanHost {
     return extractImageDataUrlFromTransferable(trans);
   }
 
+  /** @param {Window} sourceWin @param {string} text @param {string} fileName */
+  async saveTextToFile(sourceWin, text, fileName) {
+    try {
+      const mainWindow = Zotero.getMainWindow() || sourceWin;
+      const fp = Components.classes["@mozilla.org/filepicker;1"].createInstance(Components.interfaces.nsIFilePicker);
+      fp.init(/** @type {any} */ (mainWindow.browsingContext || mainWindow), "Save diagnostics report", fp.modeSave);
+      if (fileName) fp.defaultString = fileName;
+      const extMatch = /\.([a-z0-9]+)$/i.exec(fileName || "");
+      if (extMatch) fp.defaultExtension = extMatch[1];
+      fp.appendFilter("Markdown (*.md)", "*.md");
+      fp.appendFilters(fp.filterAll);
+
+      const rv = await new Promise((resolve) => {
+        fp.open(resolve);
+      });
+      if (rv !== fp.returnOK && rv !== fp.returnReplace) return false;
+      const bytes = new TextEncoder().encode(String(text ?? ""));
+      await IOUtils.write(fp.file.path, bytes);
+      return true;
+    } catch (error) {
+      this.logError("save-file", error);
+      return false;
+    }
+  }
+
   /** @param {Window} sourceWin @param {Blob} blob @param {string} fileName */
   async saveBlobToFile(sourceWin, blob, fileName) {
     try {
@@ -887,7 +962,7 @@ export class YomitanHost {
       await IOUtils.write(fp.file.path, bytes);
       return true;
     } catch (error) {
-      Zotero.logError(error);
+      this.logError("save-file", error);
       return false;
     }
   }
@@ -902,7 +977,7 @@ export class YomitanHost {
         "chrome,resizable=yes,centerscreen,width=720,height=540",
       );
     } catch (error) {
-      Zotero.logError(error);
+      this.logError("media-dialog", error);
     }
   }
 

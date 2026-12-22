@@ -32,3 +32,23 @@ yomitan-prefs-open-legal =
 
 yomitan-toast-title = Yomitan
 yomitan-toast-no-selection = Выделите текст в ридере для поиска в Yomitan.
+
+yomitan-diag-title = Yomitan для Zotero — Диагностика
+yomitan-diag-subtitle = Очищенный отчёт для баг-репортов. API-ключи, локальные пути профиля и названия документов исключены.
+yomitan-diag-refresh = Обновить
+yomitan-diag-copy = Копировать Markdown-отчёт
+yomitan-diag-save = Сохранить отчёт…
+yomitan-diag-report-bug = Сообщить об ошибке…
+yomitan-diag-open-settings = Открыть настройки
+yomitan-diag-section-env = Окружение
+yomitan-diag-section-backend = Бэкенд и хранилище
+yomitan-diag-section-dicts = Словари
+yomitan-diag-section-readers = Открытые ридеры
+yomitan-diag-section-anki = AnkiConnect
+yomitan-diag-section-apis = Проверка API Zotero
+yomitan-diag-section-extensions = Другие активные плагины
+yomitan-diag-section-errors = Недавние ошибки
+yomitan-diag-section-markdown = Markdown-отчёт
+yomitan-diag-copy-success = Диагностический отчёт скопирован в буфер обмена.
+yomitan-diag-copy-failed = Не удалось скопировать диагностический отчёт.
+yomitan-diag-save-success = Диагностический отчёт сохранён в файл.

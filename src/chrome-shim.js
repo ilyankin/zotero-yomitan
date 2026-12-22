@@ -151,6 +151,38 @@ function createStorageArea(area) {
 }
 
 /**
+ * Forward uncaught window errors and unhandled rejections into the host's
+ * sanitized diagnostics error ring buffer.
+ *
+ * @param {import("./host/host.js").YomitanHost} host
+ * @param {Window} win
+ * @param {string} source
+ */
+export function installWindowErrorCapture(host, win, source) {
+  if (typeof win?.addEventListener !== "function" || typeof host?.recordError !== "function") {
+    return () => {};
+  }
+  /** @param {ErrorEvent} event */
+  const onError = (event) => {
+    host.recordError(source, event.error || event.message || "Uncaught error");
+  };
+  /** @param {PromiseRejectionEvent} event */
+  const onRejection = (event) => {
+    host.recordError(source, event.reason || "Unhandled promise rejection");
+  };
+  win.addEventListener("error", onError);
+  win.addEventListener("unhandledrejection", onRejection);
+  const cleanup = () => {
+    try {
+      win.removeEventListener("error", onError);
+      win.removeEventListener("unhandledrejection", onRejection);
+    } catch {}
+  };
+  win.addEventListener("unload", cleanup, {once: true});
+  return cleanup;
+}
+
+/**
  * @param {import("./host/host.js").YomitanHost} host
  * @param {import("../types/runtime.js").ChromeShimContext} context
  */
@@ -179,8 +211,17 @@ export function installChromeShim(host, context) {
     url: senderInfo.url,
   });
 
+  const unregisterErrorCapture = installWindowErrorCapture(host, win, role);
+
   if (typeof win.addEventListener === "function") {
-    win.addEventListener("unload", () => unregister(), {once: true});
+    win.addEventListener(
+      "unload",
+      () => {
+        unregisterErrorCapture();
+        unregister();
+      },
+      {once: true},
+    );
   }
 
   const manifest = {

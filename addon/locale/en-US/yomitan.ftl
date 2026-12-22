@@ -38,3 +38,23 @@ yomitan-prefs-open-legal =
 
 yomitan-toast-title = Yomitan
 yomitan-toast-no-selection = Select text in a reader to look it up in Yomitan.
+
+yomitan-diag-title = Yomitan for Zotero — Diagnostics
+yomitan-diag-subtitle = Sanitized health check for bug reports. API keys, local profile paths, and document titles are excluded.
+yomitan-diag-refresh = Refresh
+yomitan-diag-copy = Copy Markdown Report
+yomitan-diag-save = Save Report…
+yomitan-diag-report-bug = Report Bug…
+yomitan-diag-open-settings = Open Settings
+yomitan-diag-section-env = Environment
+yomitan-diag-section-backend = Backend & Storage
+yomitan-diag-section-dicts = Dictionaries
+yomitan-diag-section-readers = Open Readers
+yomitan-diag-section-anki = AnkiConnect
+yomitan-diag-section-apis = Zotero API Self-Check
+yomitan-diag-section-extensions = Other Active Extensions
+yomitan-diag-section-errors = Recent Errors
+yomitan-diag-section-markdown = Markdown Report
+yomitan-diag-copy-success = Diagnostics report copied to clipboard.
+yomitan-diag-copy-failed = Failed to copy diagnostics report.
+yomitan-diag-save-success = Diagnostics report saved to file.
