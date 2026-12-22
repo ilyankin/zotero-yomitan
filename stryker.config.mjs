@@ -4,11 +4,12 @@ export default {
     "src/core/http-policy.js",
     "src/core/popup-geometry.js",
     "src/host/storage.js",
+    "src/reader/reader-adapter.js",
   ],
   testRunner: "command",
   commandRunner: {
     command:
-      "node --test tests/unit/bootstrap-text.test.mjs tests/unit/bootstrap-http.test.mjs tests/unit/popup-geometry.test.mjs tests/unit/storage.test.mjs tests/unit/properties.test.mjs",
+      "node --test tests/unit/bootstrap-text.test.mjs tests/unit/bootstrap-http.test.mjs tests/unit/popup-geometry.test.mjs tests/unit/storage.test.mjs tests/unit/reader-adapter.test.mjs tests/unit/properties.test.mjs",
   },
   coverageAnalysis: "off",
   reporters: ["clear-text", "html"],
