@@ -8,6 +8,7 @@ import {
   MENU_DIAGNOSTICS_ID,
   MENU_HELP_SEP_ID,
   MENU_LOOKUP_ID,
+  MENU_ROOT_ID,
   MENU_SETTINGS_ID,
   MENU_TOOLS_SEP_ID,
   PLUGIN_ID,
@@ -93,9 +94,15 @@ function registerReaderHooks() {
     const btn = doc.createElement("button");
     btn.className = "toolbar-button yomitan-selection-lookup-button";
     btn.type = "button";
-    btn.title = host.l10n("yomitan-reader-lookup-tooltip");
-    btn.textContent = host.l10n("yomitan-reader-lookup-button");
-    btn.style.cssText = "padding: 2px 8px; font-size: 12px; font-weight: 600; cursor: pointer;";
+    btn.title = host.l10n("yomitan-reader-lookup-button");
+    btn.setAttribute("aria-label", host.l10n("yomitan-reader-lookup-tooltip"));
+    btn.style.cssText =
+      "display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; cursor: pointer; flex-shrink: 0;";
+    const img = doc.createElement("img");
+    img.src = CHROME_BASE + "images/yomitan-icon.svg";
+    img.alt = host.l10n("yomitan-reader-lookup-button");
+    img.style.cssText = "width: 16px; height: 16px; display: block; pointer-events: none;";
+    btn.append(img);
     btn.addEventListener("click", (/** @type {MouseEvent} */ e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -176,31 +183,36 @@ function registerMenus() {
       menus: [
         {menuType: "separator"},
         {
-          menuType: "menuitem",
-          l10nID: "yomitan-menu-settings",
+          menuType: "submenu",
+          l10nID: "yomitan-menu-root",
           icon: menuIcon,
-          onCommand: () => host?.openSettings(),
-        },
-        {
-          menuType: "menuitem",
-          l10nID: "yomitan-menu-lookup",
-          icon: menuIcon,
-          onCommand: (event) => {
-            const target = event?.target;
-            const targetDoc =
-              target && typeof target === "object" && "ownerDocument" in target
-                ? /** @type {{ownerDocument?: Document | null}} */ (target).ownerDocument
-                : null;
-            const win = getTopChromeWindow(targetDoc?.defaultView ?? null);
-            if (!host?.lookupSelectionInWindow(win)) {
-              const {reader} = host?._resolveActiveReader?.(win) || {};
-              if (reader) {
-                host?.showToast?.(host.l10n("yomitan-toast-no-selection"));
-              } else {
-                host?.openSettings("#dictionaries");
-              }
-            }
-          },
+          menus: [
+            {
+              menuType: "menuitem",
+              l10nID: "yomitan-menu-settings",
+              onCommand: () => host?.openSettings(),
+            },
+            {
+              menuType: "menuitem",
+              l10nID: "yomitan-menu-lookup",
+              onCommand: (event) => {
+                const target = event?.target;
+                const targetDoc =
+                  target && typeof target === "object" && "ownerDocument" in target
+                    ? /** @type {{ownerDocument?: Document | null}} */ (target).ownerDocument
+                    : null;
+                const win = getTopChromeWindow(targetDoc?.defaultView ?? null);
+                if (!host?.lookupSelectionInWindow(win)) {
+                  const {reader} = host?._resolveActiveReader?.(win) || {};
+                  if (reader) {
+                    host?.showToast?.(host.l10n("yomitan-toast-no-selection"));
+                  } else {
+                    host?.openSettings("#dictionaries");
+                  }
+                }
+              },
+            },
+          ],
         },
       ],
     });
@@ -331,10 +343,19 @@ export function onMainWindowLoad({window}) {
   // Fallback for Zotero 7 where Zotero.MenuManager is unavailable.
   if (!useMenuManager) {
     const toolsMenu = doc.getElementById("menu_ToolsPopup");
-    if (toolsMenu && !doc.getElementById(MENU_SETTINGS_ID)) {
+    if (toolsMenu && !doc.getElementById(MENU_ROOT_ID)) {
       const toolsSep = doc.createXULElement("menuseparator");
       toolsSep.id = MENU_TOOLS_SEP_ID;
       toolsMenu.append(toolsSep);
+
+      const rootMenu = doc.createXULElement("menu");
+      rootMenu.id = MENU_ROOT_ID;
+      rootMenu.className = "menu-iconic";
+      rootMenu.setAttribute("data-l10n-id", "yomitan-menu-root");
+      rootMenu.setAttribute("label", host?.l10n("yomitan-menu-root") || L10N_FALLBACKS["yomitan-menu-root"]);
+      rootMenu.setAttribute("image", CHROME_BASE + "images/icon48.png");
+
+      const rootPopup = doc.createXULElement("menupopup");
 
       const settingsItem = doc.createXULElement("menuitem");
       settingsItem.id = MENU_SETTINGS_ID;
@@ -344,7 +365,7 @@ export function onMainWindowLoad({window}) {
         host?.l10n("yomitan-menu-settings") || L10N_FALLBACKS["yomitan-menu-settings"],
       );
       settingsItem.addEventListener("command", () => host?.openSettings());
-      toolsMenu.append(settingsItem);
+      rootPopup.append(settingsItem);
 
       const lookupItem = doc.createXULElement("menuitem");
       lookupItem.id = MENU_LOOKUP_ID;
@@ -360,7 +381,10 @@ export function onMainWindowLoad({window}) {
           }
         }
       });
-      toolsMenu.append(lookupItem);
+      rootPopup.append(lookupItem);
+
+      rootMenu.append(rootPopup);
+      toolsMenu.append(rootMenu);
     }
 
     const helpMenu = doc.getElementById("menu_HelpPopup");
@@ -397,6 +421,7 @@ export function onMainWindowUnload({window}) {
   host?.onHostWindowUnload(window);
   for (const id of [
     MENU_TOOLS_SEP_ID,
+    MENU_ROOT_ID,
     MENU_SETTINGS_ID,
     MENU_LOOKUP_ID,
     MENU_HELP_SEP_ID,

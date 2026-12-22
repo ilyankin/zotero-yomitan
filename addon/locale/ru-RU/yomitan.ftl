@@ -1,7 +1,9 @@
+yomitan-menu-root =
+    .label = Yomitan
 yomitan-menu-settings =
-    .label = Yomitan — Настройки и словари…
+    .label = Настройки и словари…
 yomitan-menu-lookup =
-    .label = Yomitan — Поиск выделенного текста
+    .label = Поиск выделенного текста
 yomitan-menu-diagnostics =
     .label = Yomitan — Диагностика…
 yomitan-reader-lookup = Искать в Yomitan

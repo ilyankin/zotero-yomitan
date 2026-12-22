@@ -723,7 +723,7 @@ try {
     assert.equal(first.tabUnloadReattach, true, "Expected automatic reattach after Zotero tab unload/reload");
     assert.equal(first.settingsLoaded, true);
     assert.ok(
-      /Yomitan/i.test(first.toolsMenuLabel),
+      /Настройки и словари|Settings & Dictionaries/i.test(first.toolsMenuLabel),
       `Expected localized Tools menu label, got: ${first.toolsMenuLabel}`,
     );
     assert.equal(first.prefPaneRegistered, true, "Expected Yomitan PreferencePane to be registered");

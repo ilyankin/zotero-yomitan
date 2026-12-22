@@ -1,7 +1,9 @@
+yomitan-menu-root =
+    .label = Yomitan
 yomitan-menu-settings =
-    .label = Yomitan — Settings & Dictionaries…
+    .label = Settings & Dictionaries…
 yomitan-menu-lookup =
-    .label = Yomitan — Look Up Selected Text
+    .label = Look Up Selected Text
 yomitan-menu-diagnostics =
     .label = Yomitan — Diagnostics…
 yomitan-reader-lookup = Look up in Yomitan

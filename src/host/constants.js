@@ -3,6 +3,7 @@ export const CHROME_PACKAGE = "yomitan";
 export const CHROME_BASE = `chrome://${CHROME_PACKAGE}/content/`;
 export const FTL_FILE = "yomitan.ftl";
 export const MENU_TOOLS_SEP_ID = "yomitan-tools-separator";
+export const MENU_ROOT_ID = "yomitan-tools-menu";
 export const MENU_SETTINGS_ID = "yomitan-settings-menu";
 export const MENU_LOOKUP_ID = "yomitan-lookup-menu";
 export const MENU_HELP_SEP_ID = "yomitan-help-separator";
@@ -15,8 +16,9 @@ export const DIAGNOSTICS_TAB_ID = "yomitan-diagnostics-tab";
 
 /** @type {Record<string, string>} */
 export const L10N_FALLBACKS = {
-  "yomitan-menu-settings": "Yomitan — Settings & Dictionaries…",
-  "yomitan-menu-lookup": "Yomitan — Look Up Selected Text",
+  "yomitan-menu-root": "Yomitan",
+  "yomitan-menu-settings": "Settings & Dictionaries…",
+  "yomitan-menu-lookup": "Look Up Selected Text",
   "yomitan-menu-diagnostics": "Yomitan — Diagnostics…",
   "yomitan-reader-lookup": "Look up in Yomitan",
   "yomitan-reader-lookup-button": "Yomitan",

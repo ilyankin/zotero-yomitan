@@ -624,6 +624,15 @@ async function testPdfEdgeCases(mainWin, doc) {
       {cause: err},
     );
   }
+  await waitFor(
+    () =>
+      (emptyReader._internalReader?._state?.primaryViewStats?.pageIndex ??
+        emptyReader._state?.primaryViewStats?.pageIndex) === 0 &&
+      emptyTarget.win.wrappedJSObject?.PDFViewerApplication?.pdfDocument,
+    5000,
+    50,
+    "empty PDF page state",
+  );
   emptyTarget.handle.scanAt(200, 200);
   await sleep(250);
   Zotero.Yomitan.lookupSelectionInWindow(mainWin);
@@ -1167,9 +1176,16 @@ async function exercise() {
   const mainWin = Zotero.getMainWindow();
   const doc = mainWin.document;
 
-  const findToolsSettingsItem = () =>
-    doc.getElementById("yomitan-settings-menu") ||
-    doc.querySelector('#menu_ToolsPopup [data-l10n-id="yomitan-menu-settings"]');
+  const findToolsSettingsItem = () => {
+    const rootPopup = doc.querySelector('#menu_ToolsPopup [data-l10n-id="yomitan-menu-root"] > menupopup');
+    if (rootPopup && !rootPopup.querySelector('[data-l10n-id="yomitan-menu-settings"]')) {
+      rootPopup.dispatchEvent(new mainWin.Event("popupshowing", {bubbles: true}));
+    }
+    return (
+      doc.getElementById("yomitan-settings-menu") ||
+      doc.querySelector('#menu_ToolsPopup [data-l10n-id="yomitan-menu-settings"]')
+    );
+  };
 
   await waitFor(() => Zotero.Yomitan, 15000, 50, "Zotero.Yomitan host");
   await waitFor(() => Zotero.Yomitan._backendReady, 20000, 80, "Yomitan backend ready");
