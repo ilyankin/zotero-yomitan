@@ -10,10 +10,7 @@ import {
 
 describe("sanitizeAnkiServerUrl", () => {
   it("strips credentials, query strings, and fragments from HTTP(S) URLs", () => {
-    assert.equal(
-      sanitizeAnkiServerUrl("http://user:pass@127.0.0.1:8765/anki?key=secret#top"),
-      "http://127.0.0.1:8765/anki",
-    );
+    assert.equal(sanitizeAnkiServerUrl("http://user:pass@127.0.0.1:8765/anki?key=secret#top"), "http://127.0.0.1:8765");
     assert.equal(sanitizeAnkiServerUrl("https://anki.example.org/"), "https://anki.example.org");
     assert.equal(sanitizeAnkiServerUrl("  http://localhost:8765  "), "http://localhost:8765");
   });
@@ -27,25 +24,33 @@ describe("sanitizeAnkiServerUrl", () => {
 });
 
 describe("sanitizeDiagnosticText", () => {
-  it("redacts user home paths, URL credentials, query tokens, and JSON secrets", () => {
-    assert.equal(
-      sanitizeDiagnosticText("Error at file:///Users/alice/Zotero/profile/yomitan.json\nline 2"),
-      "Error at file:///Users/<user>/Zotero/profile/yomitan.json | line 2",
+  it("keeps the origin but removes credentials, tokens and JSON secrets from detailed logs", () => {
+    const clean = sanitizeDiagnosticText(
+      'POST https://me:pw@host.test/api?apiKey=abc123 Authorization: Bearer tok_999 {"apiKey":"secret99"} key=private-value',
     );
-    assert.equal(
-      sanitizeDiagnosticText("Failed /home/bob/data and C:\\Users\\carol\\AppData and file:///C:/Users/dave/doc.pdf"),
-      "Failed /home/<user>/data and C:\\Users\\<user>\\AppData and file:///C:/Users/<user>/doc.pdf",
-    );
-    assert.equal(
-      sanitizeDiagnosticText(
-        'POST https://me:pw@host.test/api?apiKey=abc123 Authorization: Bearer tok_999 {"apiKey":"secret99"}',
-      ),
-      'POST https://<redacted>@host.test/api?apiKey=<redacted> Authorization: Bearer <redacted> {"apiKey":"<redacted>"}',
-    );
+    assert.match(clean, /^POST https:\/\/host\.test Authorization: Bearer /);
+    assert.doesNotMatch(clean, /me:pw|\/api|abc123|tok|999|secret99|private-value/);
+    assert.match(sanitizeDiagnosticText("x".repeat(500)), /\.\.\.$/);
+  });
+
+  it("removes whole paths including filenames across platforms", () => {
+    for (const path of [
+      "file:///Users/alice/Library/Zotero/Profiles/random/file.pdf",
+      "/home/bob/a secret/profile.json",
+      "C:\\Users\\carol\\AppData\\profile\\secret.pdf",
+      "file:///C:/Users/alice/a.pdf",
+      "\\\\server\\share\\private.pdf",
+      "/tmp/random-profile/settings.json",
+      "/Users/Alice O'Brien/My Files/private.pdf",
+      "C:\\Users\\Alice O'Brien\\My Files\\private.pdf",
+    ]) {
+      const clean = sanitizeDiagnosticText(`Failed at ${path}`);
+      assert.equal(clean, "Failed at ［local path］");
+    }
+    assert.equal(sanitizeDiagnosticText("alice@example.org token=private-value"), "［email］ ［secret］");
     assert.equal(sanitizeDiagnosticText(""), "");
-    const longText = "x".repeat(500);
-    assert.equal(sanitizeDiagnosticText(longText).length, 400);
-    assert.equal(sanitizeDiagnosticText(longText).endsWith("..."), true);
+    assert.equal(sanitizeDiagnosticText("x".repeat(500)).length, 400);
+    assert.equal(sanitizeDiagnosticText("<script> [click](https://a.test/secret?q=x)").includes("<script>"), false);
   });
 });
 
@@ -175,18 +180,18 @@ describe("formatDiagnosticsMarkdown", () => {
     assert.match(md, /CSS Scoping:\*\* `native-nesting`/);
     assert.match(md, /Custom Styles:\*\* popup `yes`, outer `no`, dictionary styles: 1/);
     assert.match(md, /<details><summary>Dictionaries \(1 enabled \/ 2 installed\)<\/summary>/);
-    assert.match(md, /\*\*JMdict\*\* rev 2026\.12 \(enabled, custom CSS\)/);
     assert.match(md, /Reader #2: `pdf` \(1\/2 sub-window\(s\) attached, detached window\)/);
     assert.match(md, /<details><summary>Scanning &amp; Popup Settings<\/summary>/);
     assert.match(md, /Scan Inputs:\*\* `shift\+mouse`/);
     assert.match(md, /Custom Popup CSS:\*\* yes \| \*\*Profiles:\*\* 2/);
     assert.match(md, /<details><summary>Other Active Zotero Extensions \(1\)<\/summary>/);
-    assert.match(md, /\*\*Better Notes\*\* \(`better-notes@example`\) v2\.1\.0/);
-    assert.match(md, /<details><summary>Recent Plugin Errors \(1\)<\/summary>/);
-    assert.match(md, /\/Users\/<user>\/test\.pdf/);
+    assert.match(md, /\*\*Dictionary #1\*\* \(enabled, custom CSS\)/);
+    assert.match(md, /\*\*Extension #1\*\*/);
+    assert.doesNotMatch(
+      md,
+      /JMdict|2026\.12|Better Notes|better-notes@example|Recent Plugin Errors|Recent Zotero Debug Lines/,
+    );
     assert.match(md, /Zotero Debug Logging:\*\* enabled/);
-    assert.match(md, /<details><summary>Recent Zotero Debug Lines \(1\)<\/summary>/);
-    assert.match(md, /file:\/\/\/C:\/Users\/<user>\/storage\.json/);
     assert.equal(md.includes("alice"), false);
   });
 
@@ -247,8 +252,6 @@ describe("formatDiagnosticsMarkdown", () => {
     assert.match(disabledMd, /_\(none installed\)_/);
     assert.match(disabledMd, /_\(no readers open\)_/);
     assert.match(disabledMd, /_\(none\)_/);
-    assert.match(disabledMd, /_\(no recent errors recorded\)_/);
-    assert.match(disabledMd, /no \[Yomitan\] debug lines captured/);
     assert.match(disabledMd, /Status:\*\* disabled/);
 
     const errorMd = formatDiagnosticsMarkdown({
@@ -274,13 +277,28 @@ describe("formatDiagnosticsMarkdown", () => {
         error: "Connection refused for /Users/secret/file",
       },
     });
-    assert.match(errorMd, /Search Pipeline:\*\* error — DB error at \/Users\/<user>\/db/);
-    assert.match(errorMd, /Template Renderer:\*\* error — Timeout at \/home\/<user>\/frame/);
     assert.match(errorMd, /Audio:\*\* enabled \(auto-play on; sources: none\)/);
     assert.match(errorMd, /Storage File:\*\* not created yet/);
-    assert.match(
-      errorMd,
-      /Status:\*\* error at `http:\/\/127\.0\.0\.1:8765` — Connection refused for \/Users\/<user>\/file/,
-    );
+    assert.equal(errorMd.includes("Connection refused"), false);
+    assert.equal(errorMd.includes("/Users/"), false);
+    assert.equal(errorMd.includes("Recent Zotero Debug Lines"), false);
+    const detailed = formatDiagnosticsMarkdown(baseReport, {includeDetails: true});
+    assert.match(detailed, /Recent Plugin Errors/);
+    assert.match(detailed, /Recent Zotero Debug Lines/);
+    assert.doesNotMatch(detailed, /JMdict|Better Notes|better-notes@example|storage\.json/);
+    assert.equal(detailed.includes("alice"), false);
+    assert.equal(detailed.includes("test.pdf"), false);
+    const hostile = structuredClone(baseReport);
+    hostile.dictionaries[0].title = "PRIVATE_MARKER <img>";
+    hostile.extensions[0].name = "PRIVATE_MARKER";
+    hostile.settings.scanInputs = ["PRIVATE_MARKER"];
+    hostile.audio.sourceTypes = ["PRIVATE_MARKER"];
+    hostile.recentErrors = ["PRIVATE_MARKER"];
+    hostile.backend.searchPipeline.error = "PRIVATE_MARKER";
+    hostile.anki.server = "http://user:password@localhost:8765/PRIVATE_MARKER?token=PRIVATE_MARKER";
+    const publicText = formatDiagnosticsMarkdown(hostile);
+    assert.equal(publicText.includes("PRIVATE_MARKER"), false);
+    assert.equal(publicText.includes("password"), false);
+    assert.equal(publicText.includes("<img>"), false);
   });
 });

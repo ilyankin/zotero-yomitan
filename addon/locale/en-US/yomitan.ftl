@@ -40,7 +40,7 @@ yomitan-toast-title = Yomitan
 yomitan-toast-no-selection = Select text in a reader to look it up in Yomitan.
 
 yomitan-diag-title = Yomitan for Zotero — Diagnostics
-yomitan-diag-subtitle = Sanitized health check for bug reports. API keys, local profile paths, and document titles are excluded.
+yomitan-diag-subtitle = Review this report before publishing. Detailed errors and logs are excluded by default.
 yomitan-diag-refresh = Refresh
 yomitan-diag-copy = Copy Markdown Report
 yomitan-diag-save = Save Report…
@@ -59,3 +59,5 @@ yomitan-diag-section-markdown = Markdown Report
 yomitan-diag-copy-success = Diagnostics report copied to clipboard.
 yomitan-diag-copy-failed = Failed to copy diagnostics report.
 yomitan-diag-save-success = Diagnostics report saved to file.
+
+yomitan-diag-details = Include detailed errors and logs in report (may contain private data; review before sharing)

@@ -13,7 +13,7 @@
         <div>
           <h1 id="diag-title">Yomitan for Zotero — Diagnostics</h1>
           <p id="diag-subtitle" class="diag-subtitle">
-            Sanitized health check for bug reports. API keys, local profile paths, and document titles are excluded.
+            Review this report before publishing. Detailed errors and logs are excluded by default.
           </p>
         </div>
         <div class="diag-actions">
@@ -24,6 +24,12 @@
           <button id="diag-settings-btn" type="button" class="diag-btn">Open Settings</button>
         </div>
       </header>
+
+      <label
+        ><input id="diag-details" type="checkbox" /><span id="diag-details-label"
+          >Include detailed errors and logs in report (may contain private data; review before sharing)</span
+        ></label
+      >
 
       <p id="diag-copy-status" class="diag-status" aria-live="polite"></p>
 

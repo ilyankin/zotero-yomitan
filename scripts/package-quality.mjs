@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync, readdirSync} from "node:fs";
 import {join} from "node:path";
 import {zipSync} from "fflate";
-import {JSDOM} from "jsdom";
+import {verifyLicensePayload} from "./licenses.mjs";
 import ts from "typescript";
 
 const privateReaderFields = new Set([
@@ -182,21 +182,5 @@ export function verifySize(files) {
 export function verifyLicenses(files, vendor) {
   assert.match(files.get("LICENSE")?.toString() ?? "", /GNU GENERAL PUBLIC LICENSE/);
   assert.match(files.get("legal.html")?.toString() ?? "", /src="legal-npm.html"/);
-  const rows = new JSDOM(files.get("legal-npm.html")?.toString()).window.document.querySelectorAll("tbody tr");
-  const names = new Set(Object.keys(JSON.parse(readFileSync(join(vendor, "package.json"), "utf8")).dependencies));
-  for (const row of rows) {
-    const [name, version, license] = [...row.querySelectorAll("td")].map((el) => el.textContent.trim());
-    assert(names.delete(name), "Unknown or duplicate dependency: " + name);
-    const meta = JSON.parse(readFileSync(join(vendor, "node_modules", name, "package.json"), "utf8"));
-    assert.equal(version, meta.version, name + " license version");
-    if (name === "kanji-processor" && license === "n/a") {
-      const notice = readFileSync(join(vendor, "node_modules", name, "LICENSE"));
-      assert.match(notice.toString(), /^MIT License/);
-      assert(files.get("licenses/kanji-processor.txt")?.equals(notice), "Missing or modified kanji-processor license");
-    } else {
-      assert(license && license !== "n/a" && license === meta.license, name + " license mismatch: " + license);
-    }
-  }
-  assert.equal(names.size, 0, "Missing license entries: " + [...names].join(", "));
-  console.log("Verified dependency notices for " + rows.length + " upstream packages");
+  verifyLicensePayload(files, vendor);
 }

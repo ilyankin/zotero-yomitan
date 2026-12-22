@@ -1547,22 +1547,54 @@ async function exercise() {
     diagnosticsReport.extensions.some((ext) => ext.id === "driver@zotero.local") &&
     diagnosticsReport.dictionaries.some((d) => d.title === "Test Dictionary") &&
     diagnosticsReport.readers.length > 0 &&
-    diagnosticsReport.recentErrors.some((line) =>
-      line.includes("file:///C:/Users/<user>/secret.pdf?apiKey=<redacted>"),
-    ) &&
+    diagnosticsReport.recentErrors.length === 0 &&
+    diagnosticsReport.debugLines.length === 0 &&
     diagWin.document.getElementById("diag-save-btn") &&
     diagWin.document.getElementById("diag-issue-btn") &&
     diagWin.document.getElementById("diag-audio-css")?.textContent?.includes("CSS") &&
     diagWin.document.getElementById("diag-extensions")?.textContent?.includes("driver@zotero.local") &&
-    diagWin.document.getElementById("diag-errors")?.textContent?.includes("file:///C:/Users/<user>/secret.pdf") &&
+    diagWin.document.getElementById("diag-details")?.checked === false &&
     diagnosticsMarkdown.includes("Yomitan for Zotero — Diagnostics Report") &&
     diagnosticsMarkdown.includes("#### Audio & CSS") &&
     diagnosticsMarkdown.includes("<details><summary>Other Active Zotero Extensions") &&
     diagnosticsMarkdown.includes("<details><summary>Scanning &amp; Popup Settings</summary>") &&
-    diagnosticsMarkdown.includes("<details><summary>Recent Zotero Debug Lines") &&
+    !diagnosticsMarkdown.includes("<details><summary>Recent Zotero Debug Lines") &&
     !diagnosticsMarkdown.includes("alice") &&
     !diagnosticsMarkdown.includes("secret-test-key"),
   );
+  const detailsCheckbox = diagWin.document.getElementById("diag-details");
+  const privateValues = ["alice", "secret.pdf", "secret-test-key", "Test Dictionary", "driver@zotero.local"];
+  const isPrivate = (markdown) => privateValues.every((value) => !markdown.includes(value));
+  if (diagnosticsMarkdown.includes("selftest") || !isPrivate(diagnosticsMarkdown)) {
+    throw new Error("Default diagnostics exposed private details");
+  }
+  detailsCheckbox.click();
+  const detailedMarkdown = await waitFor(
+    () => {
+      const markdown = diagWin.__yomitanDiagnostics.getMarkdown();
+      return markdown.includes("selftest") ? markdown : null;
+    },
+    15000,
+    80,
+    "Diagnostics opt-in report",
+  );
+  if (!isPrivate(detailedMarkdown)) throw new Error("Detailed diagnostics exposed private metadata");
+  detailsCheckbox.click();
+  if (
+    diagWin.__yomitanDiagnostics.getMarkdown() !== "" ||
+    diagWin.document.getElementById("diag-markdown").textContent !== ""
+  ) {
+    throw new Error("Diagnostics retained stale opt-in Markdown");
+  }
+  const summaryMarkdown = await waitFor(
+    () => diagWin.__yomitanDiagnostics.getMarkdown(),
+    15000,
+    80,
+    "Diagnostics opt-out report",
+  );
+  if (summaryMarkdown.includes("selftest") || !isPrivate(summaryMarkdown)) {
+    throw new Error("Diagnostics opt-out exposed private details");
+  }
   const contextMenuEnabledDefault = Zotero.Yomitan.isContextMenuEnabled("pdf");
   const shimManifestVersion = settingsWin.chrome.runtime.getManifest().version;
   const shimPlatformInfo = await new Promise((resolve) => {

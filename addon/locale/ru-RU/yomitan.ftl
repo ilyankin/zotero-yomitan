@@ -34,7 +34,7 @@ yomitan-toast-title = Yomitan
 yomitan-toast-no-selection = Выделите текст в ридере для поиска в Yomitan.
 
 yomitan-diag-title = Yomitan для Zotero — Диагностика
-yomitan-diag-subtitle = Очищенный отчёт для баг-репортов. API-ключи, локальные пути профиля и названия документов исключены.
+yomitan-diag-subtitle = Проверьте отчёт перед публикацией. Подробные ошибки и логи по умолчанию исключены.
 yomitan-diag-refresh = Обновить
 yomitan-diag-copy = Копировать Markdown-отчёт
 yomitan-diag-save = Сохранить отчёт…
@@ -53,3 +53,5 @@ yomitan-diag-section-markdown = Markdown-отчёт
 yomitan-diag-copy-success = Диагностический отчёт скопирован в буфер обмена.
 yomitan-diag-copy-failed = Не удалось скопировать диагностический отчёт.
 yomitan-diag-save-success = Диагностический отчёт сохранён в файл.
+
+yomitan-diag-details = Включить подробные ошибки и логи в отчёт (могут содержать личные данные; проверьте перед публикацией)

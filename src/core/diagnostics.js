@@ -13,8 +13,7 @@ export function sanitizeAnkiServerUrl(rawUrl) {
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
       return "(unsupported scheme)";
     }
-    const path = parsed.pathname && parsed.pathname !== "/" ? parsed.pathname : "";
-    return `${parsed.protocol}//${parsed.host}${path}`;
+    return parsed.origin;
   } catch {
     return "(invalid URL)";
   }
@@ -33,17 +32,19 @@ export function sanitizeDiagnosticText(raw) {
     .trim();
   if (!text) return "";
   text = text
-    .replace(/(file:\/\/)?\/Users\/[^/\s"')]+/gi, "$1/Users/<user>")
-    .replace(/(file:\/\/)?\/home\/[^/\s"')]+/gi, "$1/home/<user>")
-    .replace(/(file:\/\/\/)?([A-Za-z]:[/\\]Users[/\\])[^/\\\s"')]+/gi, "$1$2<user>")
-    .replace(/(https?:\/\/)[^/\s@]+@/gi, "$1<redacted>@")
-    .replace(/(Authorization\s*:\s*(?:Bearer|Basic)\s+)[^\s"',}]+/gi, "$1<redacted>")
-    .replace(/([?&](?:api[-_]?key|key|token|secret|password|auth)=)[^&\s"')]+/gi, "$1<redacted>")
-    .replace(/("(?:apiKey|key|token|secret|password)"\s*:\s*")[^"]+(")/gi, "$1<redacted>$2");
+    .replace(/https?:\/\/[^\s<>]+/gi, (url) => sanitizeAnkiServerUrl(url))
+    .replace(/[A-Z0-9._%+'-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]")
+    .replace(/\b(?:api[-_]?key|key|token|secret|password)\s*[=:]\s*(?:"[^"\n]*"|'[^'\n]*'|[^\s,;]+)/gi, "[secret]")
+    .replace(/file:\/\/[^\n|<>]*/gi, "[local path]")
+    .replace(/(?<![a-z])(?:[A-Za-z]:[\\/]|\\\\)[^\n|<>]*/gi, "[local path]")
+    .replace(/(?<![:/\w])\/(?!\/)[^\n|<>]*/g, "[local path]")
+    .replace(/(Authorization\s*:\s*(?:Bearer|Basic)\s+)[^\s"',}]+/gi, "$1[redacted]")
+    .replace(/([?&](?:api[-_]?key|key|token|secret|password|auth)=)[^&\s"')]+/gi, "$1[redacted]")
+    .replace(/("(?:apiKey|key|token|secret|password)"\s*:\s*")[^"]+(")/gi, "$1[redacted]$2");
   if (text.length > 400) {
     text = text.slice(0, 397) + "...";
   }
-  return text;
+  return text.replace(/[&<>`*_[\]{}()!\\]/g, (character) => String.fromCharCode(character.charCodeAt(0) + 0xfee0));
 }
 
 /**
@@ -89,12 +90,14 @@ export function buildIssueReportUrl(homepageUrl) {
 
 /**
  * Format a collected diagnostics report into sanitized Markdown suitable for
- * pasting into a GitHub issue. Never includes secrets or personal paths.
+ * pasting into a GitHub issue. Review the result before publishing.
  *
  * @param {import("../../types/runtime.js").DiagnosticsReport} report
+ * @param {{includeDetails?: boolean}} [options]
  * @returns {string}
  */
-export function formatDiagnosticsMarkdown(report) {
+export function formatDiagnosticsMarkdown(report, {includeDetails = false} = {}) {
+  report = prepareDiagnosticsReport(report, {includeDetails});
   const env = report.environment;
   const backend = report.backend;
   const geckoSuffix = env.geckoVersion ? ` (Gecko ${env.geckoVersion})` : "";
@@ -110,13 +113,13 @@ export function formatDiagnosticsMarkdown(report) {
       ? `ok (${backend.searchPipeline.durationMs ?? 0} ms)`
       : backend.searchPipeline.status === "skipped"
         ? "skipped (no enabled dictionaries)"
-        : `error — ${sanitizeDiagnosticText(backend.searchPipeline.error) || "failed"}`;
+        : `error — ${backend.searchPipeline.error || "failed"}`;
   const templateRendererLine =
     backend.templateRenderer.status === "not-checked"
       ? null
       : backend.templateRenderer.status === "ok"
         ? "- **Template Renderer:** ok"
-        : `- **Template Renderer:** error — ${sanitizeDiagnosticText(backend.templateRenderer.error) || "failed"}`;
+        : `- **Template Renderer:** error — ${backend.templateRenderer.error || "failed"}`;
 
   const lines = [
     "### Yomitan for Zotero — Diagnostics Report",
@@ -151,7 +154,7 @@ export function formatDiagnosticsMarkdown(report) {
     );
   } else {
     lines.push(
-      `- **Status:** error${report.anki.server ? ` at \`${report.anki.server}\`` : ""} — ${sanitizeDiagnosticText(report.anki.error) || "unreachable"}`,
+      `- **Status:** error${report.anki.server ? ` at \`${report.anki.server}\`` : ""} — ${report.anki.error || "unreachable"}`,
     );
   }
 
@@ -230,27 +233,113 @@ export function formatDiagnosticsMarkdown(report) {
   }
   lines.push("", "</details>");
 
-  lines.push("", `<details><summary>Recent Plugin Errors (${report.recentErrors.length})</summary>`, "");
-  if (report.recentErrors.length === 0) {
-    lines.push("- _(no recent errors recorded)_");
-  } else {
-    for (const err of report.recentErrors) {
-      lines.push(`- ${sanitizeDiagnosticText(err)}`);
+  if (includeDetails) {
+    lines.push("", `<details><summary>Recent Plugin Errors (${report.recentErrors.length})</summary>`, "");
+    if (report.recentErrors.length === 0) {
+      lines.push("- _(no recent errors recorded)_");
+    } else {
+      for (const err of report.recentErrors) {
+        lines.push(`- ${err}`);
+      }
     }
-  }
-  lines.push("", "</details>");
+    lines.push("", "</details>");
 
-  const debugLines = report.debugLines || [];
-  lines.push("", `<details><summary>Recent Zotero Debug Lines (${debugLines.length})</summary>`, "");
-  if (debugLines.length === 0) {
-    lines.push("- _(no [Yomitan] debug lines captured; enable Help -> Debug Output Logging to record verbose logs)_");
-  } else {
-    for (const line of debugLines) {
-      lines.push(`- ${sanitizeDiagnosticText(line)}`);
+    const debugLines = report.debugLines || [];
+    lines.push("", `<details><summary>Recent Zotero Debug Lines (${debugLines.length})</summary>`, "");
+    if (debugLines.length === 0) {
+      lines.push("- _(no [Yomitan] debug lines captured; enable Help -> Debug Output Logging to record verbose logs)_");
+    } else {
+      for (const line of debugLines) {
+        lines.push(`- ${line}`);
+      }
     }
+    lines.push("", "</details>");
   }
-  lines.push("", "</details>");
-
   lines.push("", `_Generated at ${report.generatedAt}_`);
   return lines.join("\n");
+}
+
+/**
+ * Create a bounded summary: user metadata and error text are not public by default.
+ * @param {import("../../types/runtime.js").DiagnosticsReport} report
+ * @param {{includeDetails?: boolean}} [options]
+ * @returns {import("../../types/runtime.js").DiagnosticsReport}
+ */
+function prepareDiagnosticsReport(report, {includeDetails = false} = {}) {
+  /** @param {string} value @param {string[]} allowed */
+  const enumValue = (value, allowed) => (allowed.includes(value) ? value : "other");
+  /** @param {string} value */
+  const version = (value) => (/^[\d.]{1,24}$/.test(value) ? value : "unknown");
+  /** @param {string | null} value */
+  const error = (value) => (includeDetails ? sanitizeDiagnosticText(value) : null);
+  return {
+    ...report,
+    generatedAt: /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(report.generatedAt) ? report.generatedAt : "unknown",
+    environment: {
+      ...report.environment,
+      pluginId: "Yomitan for Zotero",
+      pluginVersion: version(report.environment.pluginVersion),
+      zoteroVersion: version(report.environment.zoteroVersion),
+      geckoVersion: report.environment.geckoVersion ? version(report.environment.geckoVersion) : "",
+      upstreamRevision: /^[a-f0-9]{7,40}$/i.test(report.environment.upstreamRevision)
+        ? report.environment.upstreamRevision
+        : "",
+      homepageUrl: "",
+      uiLocale: /^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(report.environment.uiLocale) ? report.environment.uiLocale : "other",
+      language: /^[a-z]{2,3}$/.test(report.environment.language) ? report.environment.language : "other",
+    },
+    backend: {
+      ...report.backend,
+      searchPipeline: {...report.backend.searchPipeline, error: error(report.backend.searchPipeline.error)},
+      templateRenderer: {...report.backend.templateRenderer, error: error(report.backend.templateRenderer.error)},
+    },
+    dictionaries: report.dictionaries.map((dictionary, index) => ({
+      ...dictionary,
+      title: `Dictionary #${index + 1}`,
+      revision: "",
+    })),
+    extensions: report.extensions.map((extension, index) => ({
+      ...extension,
+      id: "omitted",
+      name: `Extension #${index + 1}`,
+      version: version(extension.version),
+    })),
+    settings: report.settings
+      ? {
+          ...report.settings,
+          scanInputs: report.settings.scanInputs.map((value) =>
+            /^(?:alt|ctrl|shift|meta|mouse[0-9]|mouse|touch|pen)(?:[+, ]+(?:alt|ctrl|shift|meta|mouse[0-9]|mouse|touch|pen))*$/.test(
+              value,
+            )
+              ? value
+              : "other",
+          ),
+          popupDisplayMode: enumValue(report.settings.popupDisplayMode, ["default", "full-width"]),
+          resultOutputMode: enumValue(report.settings.resultOutputMode, ["group", "merge", "split"]),
+        }
+      : null,
+    audio: {
+      ...report.audio,
+      sourceTypes: report.audio.sourceTypes.map((value) =>
+        enumValue(value, [
+          "jpod101",
+          "jpod101-alternate",
+          "jisho",
+          "lingua-libre",
+          "language-pod-101",
+          "text-to-speech",
+          "text-to-speech-reading",
+          "custom",
+          "custom-json",
+        ]),
+      ),
+    },
+    anki: {
+      ...report.anki,
+      server: sanitizeDiagnosticText(sanitizeAnkiServerUrl(report.anki.server)),
+      error: error(report.anki.error),
+    },
+    recentErrors: includeDetails ? report.recentErrors.slice(-20).map(sanitizeDiagnosticText) : [],
+    debugLines: includeDetails ? (report.debugLines || []).slice(-25).map(sanitizeDiagnosticText) : [],
+  };
 }

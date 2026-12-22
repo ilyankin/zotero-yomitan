@@ -519,7 +519,7 @@ export class YomitanHost {
   }
 
   /** @returns {Promise<import("../../types/runtime.js").DiagnosticsReport>} */
-  async collectDiagnostics() {
+  async collectDiagnostics({includeDetails = false} = {}) {
     let backend = this._backend;
     if (!backend) {
       try {
@@ -661,7 +661,7 @@ export class YomitanHost {
     /** @type {import("../../types/runtime.js").DiagnosticsReaderInfo[]} */
     const readers = [];
     /** @type {string[]} */
-    const collectedErrors = [...this._recentErrors];
+    const collectedErrors = includeDetails ? [...this._recentErrors] : [];
     for (const reader of getOpenReaders()) {
       if (isDeadObject(reader)) continue;
       const rootWin = getReaderRootWindow(reader);
@@ -672,7 +672,7 @@ export class YomitanHost {
         const handle = this.getReaderHandle(sw);
         if (handle) {
           attachedHandles++;
-          for (const err of handle.debugState?.errors || []) {
+          for (const err of (includeDetails ? handle.debugState?.errors : []) || []) {
             collectedErrors.push(`reader(${reader.type || "reader"}): ${err}`);
           }
         }
@@ -686,7 +686,7 @@ export class YomitanHost {
     }
 
     try {
-      const zoteroErrors = Zotero.getErrors?.(true) || [];
+      const zoteroErrors = includeDetails ? Zotero.getErrors?.(true) || [] : [];
       for (const line of zoteroErrors) {
         const text = String(line || "");
         if (/yomitan/i.test(text)) {
@@ -786,7 +786,8 @@ export class YomitanHost {
     /** @type {string[]} */
     const debugLines = [];
     try {
-      const consoleOutput = typeof Zotero !== "undefined" ? Zotero.Debug?.getConsoleViewerOutput?.() : null;
+      const consoleOutput =
+        includeDetails && typeof Zotero !== "undefined" ? Zotero.Debug?.getConsoleViewerOutput?.() : null;
       if (Array.isArray(consoleOutput) && consoleOutput.length > 0) {
         const start = Math.max(0, consoleOutput.length - 5000);
         for (let i = consoleOutput.length - 1; i >= start && debugLines.length < 25; i--) {

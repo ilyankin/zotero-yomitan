@@ -40,3 +40,8 @@
 
 # Preserve whitespace in unified diff context lines.
 *.patch         text eol=lf whitespace=-blank-at-eol
+
+# Preserve reviewed third-party license bytes and their SHA-256 checksums.
+licenses/** -text whitespace=-blank-at-eol,-blank-at-eof,cr-at-eol
+licenses/manifest.json text eol=lf !whitespace
+licenses/NOTICE.txt text eol=lf !whitespace

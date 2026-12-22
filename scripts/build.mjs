@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {makeArchive, verifyApi, verifyLicenses, verifySize} from "./package-quality.mjs";
 import {verifyInterface} from "./interface.mjs";
 import {readFileSync} from "node:fs";
+import {licenseFiles} from "./licenses.mjs";
 import {cp, mkdir, mkdtemp, rm, readFile, readdir, writeFile} from "node:fs/promises";
 import {join, relative, resolve, sep} from "node:path";
 import {build} from "esbuild";
@@ -24,18 +25,13 @@ const stage = await mkdtemp(resolve(".build/package-"));
 try {
   await cp("addon", stage, {recursive: true});
   await cp("LICENSE", join(stage, "LICENSE"));
-  await cp(join(vendor, "node_modules/kanji-processor/LICENSE"), join(stage, "licenses/kanji-processor.txt"));
   await writeFile(join(stage, "UPSTREAM"), `${upstream}/tree/${revision}\n`);
-  for (const name of [
-    "css",
-    "fonts",
-    "images",
-    "data",
-    "templates-display.html",
-    "templates-settings.html",
-    "legal-npm.html",
-  ]) {
+  for (const name of ["css", "fonts", "images", "data", "templates-display.html", "templates-settings.html"]) {
     await cp(join(vendor, "ext", name), join(stage, name), {recursive: true});
+  }
+  for (const [name, contents] of licenseFiles()) {
+    await mkdir(join(stage, name, ".."), {recursive: true});
+    await writeFile(join(stage, name), contents);
   }
   for (const file of assets) await writeFile(join(stage, relative("ext", file)), required(file));
 
@@ -140,7 +136,6 @@ try {
     "bootstrap.js",
     "LICENSE",
     "UPSTREAM",
-    "legal-npm.html",
     "templates-display.html",
     "templates-settings.html",
     "background.html",

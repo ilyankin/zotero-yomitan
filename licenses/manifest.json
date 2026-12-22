@@ -1,0 +1,315 @@
+{
+  "revision": "93f66dd291bf3ed82a8841ed3cc8bc12c7141f0b",
+  "files": [
+    {
+      "file": "npm/@zip.js__zip.js-2.7.54-LICENSE",
+      "sha256": "1b7ebc8d7889ed25491484ab2b102370742ca6c0b26650a0c62cc2269b579b84",
+      "source": "https://registry.npmjs.org/@zip.js/zip.js/2.7.54",
+      "upstreamFile": "node_modules/@zip.js/zip.js/LICENSE"
+    },
+    {
+      "file": "npm/ajv-8.17.1-LICENSE",
+      "sha256": "a05350a88e318e4f5f2c2a1ff1e2e88daa4dd38e6e78b71cccae422bdc762cc3",
+      "source": "https://registry.npmjs.org/ajv/8.17.1",
+      "upstreamFile": "node_modules/ajv/LICENSE"
+    },
+    {
+      "file": "npm/css-what-6.1.0-LICENSE",
+      "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164",
+      "source": "https://registry.npmjs.org/css-what/6.1.0",
+      "upstreamFile": "node_modules/css-what/LICENSE"
+    },
+    {
+      "file": "npm/cssom-0.5.0-LICENSE.txt",
+      "sha256": "e539937c489c4928ad7461669ec017f4d916fb3565fc26f5b8a0ce816d2ed23c",
+      "source": "https://registry.npmjs.org/cssom/0.5.0",
+      "upstreamFile": "node_modules/cssom/LICENSE.txt"
+    },
+    {
+      "file": "npm/dexie-4.0.11-LICENSE",
+      "sha256": "cb5e8e7e5f4a3988e1063c142c60dc2df75605f4c46515e776e3aca6df976e14",
+      "source": "https://registry.npmjs.org/dexie/4.0.11",
+      "upstreamFile": "node_modules/dexie/LICENSE"
+    },
+    {
+      "file": "npm/dexie-4.0.11-NOTICE",
+      "sha256": "6176d2e8a3fd8a881828a1a27bbcc5a9e03a75f437ce3c4ddbedd94fdac475c1",
+      "source": "https://registry.npmjs.org/dexie/4.0.11",
+      "upstreamFile": "node_modules/dexie/NOTICE"
+    },
+    {
+      "file": "npm/dexie-export-import-4.1.4-LICENSE",
+      "sha256": "cb5e8e7e5f4a3988e1063c142c60dc2df75605f4c46515e776e3aca6df976e14",
+      "source": "https://registry.npmjs.org/dexie-export-import/4.1.4",
+      "upstreamFile": "node_modules/dexie-export-import/LICENSE"
+    },
+    {
+      "file": "npm/dom-serializer-2.0.0-LICENSE",
+      "sha256": "94cfe87de9b178e8fee313a19178e625129e2ce559db32e772e7bd95114ee6ff",
+      "source": "https://registry.npmjs.org/dom-serializer/2.0.0",
+      "upstreamFile": "node_modules/dom-serializer/LICENSE"
+    },
+    {
+      "file": "npm/domelementtype-2.3.0-LICENSE",
+      "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164",
+      "source": "https://registry.npmjs.org/domelementtype/2.3.0",
+      "upstreamFile": "node_modules/domelementtype/LICENSE"
+    },
+    {
+      "file": "npm/domhandler-5.0.3-LICENSE",
+      "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164",
+      "source": "https://registry.npmjs.org/domhandler/5.0.3",
+      "upstreamFile": "node_modules/domhandler/LICENSE"
+    },
+    {
+      "file": "npm/handlebars-4.7.8-LICENSE",
+      "sha256": "e1955f622a2386195a4b67a1f30b9e88fde5cfb3fa95da46afdc4093bb9d0c5c",
+      "source": "https://registry.npmjs.org/handlebars/4.7.8",
+      "upstreamFile": "node_modules/handlebars/LICENSE"
+    },
+    {
+      "file": "npm/hangul-js-0.2.6-LICENSE",
+      "sha256": "ddd12c64338c586ce284e0e5af87da035daf54f34020d33a84c146ac39b683ee",
+      "source": "https://registry.npmjs.org/hangul-js/0.2.6",
+      "upstreamFile": "node_modules/hangul-js/LICENSE"
+    },
+    {
+      "file": "npm/htmlparser2-10.0.0-LICENSE",
+      "sha256": "204cfa747341660e4da64cd23e8c876c6b20279d247f48564993d3fc4a2eab47",
+      "source": "https://registry.npmjs.org/htmlparser2/10.0.0",
+      "upstreamFile": "node_modules/htmlparser2/LICENSE"
+    },
+    {
+      "file": "npm/entities-6.0.0-LICENSE",
+      "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164",
+      "source": "https://registry.npmjs.org/entities/6.0.0",
+      "upstreamFile": "node_modules/htmlparser2/node_modules/entities/LICENSE"
+    },
+    {
+      "file": "npm/kanji-processor-1.0.2-LICENSE",
+      "sha256": "53bb977c948051d29f0006e348ffdd47f41d47891fbc2d421e97455275f440ce",
+      "source": "https://registry.npmjs.org/kanji-processor/1.0.2",
+      "upstreamFile": "node_modules/kanji-processor/LICENSE"
+    },
+    {
+      "file": "npm/linkedom-0.18.10-LICENSE",
+      "sha256": "dc6d4961d8b6ee747231582ae9c53ce1d66bf76bc9f5a28f554c0e97210953bf",
+      "source": "https://registry.npmjs.org/linkedom/0.18.10",
+      "upstreamFile": "node_modules/linkedom/LICENSE"
+    },
+    {
+      "file": "npm/parse5-7.2.1-LICENSE",
+      "sha256": "8c535800331e1e4439835555b3f9edc7fe9dee2fab0d8bbbd5a982e8b8343d4d",
+      "source": "https://registry.npmjs.org/parse5/7.2.1",
+      "upstreamFile": "node_modules/parse5/LICENSE"
+    },
+    {
+      "file": "npm/source-map-0.6.1-LICENSE",
+      "sha256": "6cb0631f71c7749763fd3dd1d5bee52dd1070ec17f2edc1710079ad070bd2fbd",
+      "source": "https://registry.npmjs.org/source-map/0.6.1",
+      "upstreamFile": "node_modules/source-map/LICENSE"
+    },
+    {
+      "file": "npm/uhyphen-0.2.0-LICENSE",
+      "sha256": "2b0748436e16684ec912b82f153343c6063ae7a7f24fac680058ca06bf02f2a7",
+      "source": "https://registry.npmjs.org/uhyphen/0.2.0",
+      "upstreamFile": "node_modules/uhyphen/LICENSE"
+    },
+    {
+      "file": "npm/@kbn__handlebars-1.0.0-LICENSE",
+      "sha256": "ee6652bd94df6d5c3dc1fd87087d3016735ca468c6d093a3bbe1eb5675a9d27b",
+      "source": "https://registry.npmjs.org/@kbn/handlebars/1.0.0",
+      "upstreamFile": "node_modules/yomitan-handlebars/LICENSE"
+    },
+    {
+      "file": "noto-sans-jp-OFL.txt",
+      "sha256": "1c05c68c34f9708415aada51f17e1b0092d2cea709bf4a94cd38114f9e73d7d9",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosansjp/OFL.txt"
+    },
+    {
+      "file": "kanji-stroke-orders-copyright.txt",
+      "sha256": "9a5aed0911ecff129ad464bd029c75afcdc765eeda8a69a16166e8baafd2e292",
+      "source": "https://aiki.info/kanji/fonts/KanjiStrokeOrders_v4.001/copyright.txt"
+    },
+    {
+      "file": "resvg-MPL-2.0.txt",
+      "sha256": "4b89d4518bd135ab4ee154a7bce722246b57a98c3d7efc1a09409898160c2bd1",
+      "source": "https://raw.githubusercontent.com/yisibl/resvg-js/9ca058462ac529120c8cc84ddcd6fef644cc5406/LICENSE"
+    },
+    {
+      "file": "boolbase-LICENSE.txt",
+      "sha256": "cdf4d87ae0a6c160227263bf4e39a0a10e30e89ae7256e0f7ac7bde0836552c6",
+      "source": "https://raw.githubusercontent.com/fb55/boolbase/master/LICENSE"
+    },
+    {
+      "file": "embedded/tslib-2.3.1-package__LICENSE.txt",
+      "sha256": "210b19e543130388c68654b7497e967119ce17145f66ab7d85688fbd70f08751",
+      "source": "https://registry.npmjs.org/tslib/-/tslib-2.3.1.tgz#package/LICENSE.txt"
+    },
+    {
+      "file": "embedded/safari-14-idb-fix-3.0.0-package__LICENSE",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "source": "https://registry.npmjs.org/safari-14-idb-fix/-/safari-14-idb-fix-3.0.0.tgz#package/LICENSE"
+    },
+    {
+      "file": "clarinet-LICENSE.txt",
+      "sha256": "f0cd1921710fb156f928170c3391b3be6ae79fb2e33aee7a43d19f3c0374b4e1",
+      "source": "https://raw.githubusercontent.com/dfahlander/clarinet/d1dc89f7e67488b16ad98b2464d29a9b3bc6f5ef/LICENSE"
+    },
+    {
+      "file": "babel-helpers-LICENSE.txt",
+      "sha256": "117da2af0d4ce0fe1c8e19b5cff9dcd806adf973d328d27b11d4448c4ff24f76",
+      "source": "https://github.com/babel/babel/blob/main/LICENSE"
+    },
+    {
+      "file": "embedded/typeson-5.18.2-LICENSE-MIT.txt",
+      "sha256": "844fc6fe4c1aea9e0b1d9a01a2a676a48af41b92730cd34a69e7f07ee2d9e176",
+      "source": "https://registry.npmjs.org/typeson/-/typeson-5.18.2.tgz#package/LICENSE-MIT.txt"
+    },
+    {
+      "file": "embedded/typeson-registry-1.0.0-alpha.39-LICENSE-MIT.txt",
+      "sha256": "844fc6fe4c1aea9e0b1d9a01a2a676a48af41b92730cd34a69e7f07ee2d9e176",
+      "source": "https://registry.npmjs.org/typeson-registry/-/typeson-registry-1.0.0-alpha.39.tgz#package/LICENSE-MIT.txt"
+    },
+    {
+      "file": "embedded/base64-arraybuffer-es6-1.0.0-LICENSE-MIT.txt",
+      "sha256": "f3eca6ff762533fa5a77caf954a143e48afa204668cf97dce758c45a9e006be3",
+      "source": "https://registry.npmjs.org/base64-arraybuffer-es6/-/base64-arraybuffer-es6-1.0.0.tgz#package/LICENSE-MIT.txt"
+    },
+    {
+      "file": "embedded/base64-arraybuffer-es6-0.7.0-LICENSE-MIT.txt",
+      "sha256": "f3eca6ff762533fa5a77caf954a143e48afa204668cf97dce758c45a9e006be3",
+      "source": "https://registry.npmjs.org/base64-arraybuffer-es6/-/base64-arraybuffer-es6-0.7.0.tgz#package/LICENSE-MIT.txt"
+    },
+    {
+      "file": "embedded/typeson-6.1.0-LICENSE-MIT.txt",
+      "sha256": "844fc6fe4c1aea9e0b1d9a01a2a676a48af41b92730cd34a69e7f07ee2d9e176",
+      "source": "https://registry.npmjs.org/typeson/-/typeson-6.1.0.tgz#package/LICENSE-MIT.txt"
+    }
+  ],
+  "packages": [
+    {
+      "path": "node_modules/@resvg/resvg-wasm",
+      "name": "@resvg/resvg-wasm",
+      "version": "2.6.2"
+    },
+    {
+      "path": "node_modules/@zip.js/zip.js",
+      "name": "@zip.js/zip.js",
+      "version": "2.7.54"
+    },
+    {
+      "path": "node_modules/ajv",
+      "name": "ajv",
+      "version": "8.17.1"
+    },
+    {
+      "path": "node_modules/boolbase",
+      "name": "boolbase",
+      "version": "1.0.0"
+    },
+    {
+      "path": "node_modules/css-what",
+      "name": "css-what",
+      "version": "6.1.0"
+    },
+    {
+      "path": "node_modules/cssom",
+      "name": "cssom",
+      "version": "0.5.0"
+    },
+    {
+      "path": "node_modules/dexie",
+      "name": "dexie",
+      "version": "4.0.11"
+    },
+    {
+      "path": "node_modules/dexie-export-import",
+      "name": "dexie-export-import",
+      "version": "4.1.4"
+    },
+    {
+      "path": "node_modules/dom-serializer",
+      "name": "dom-serializer",
+      "version": "2.0.0"
+    },
+    {
+      "path": "node_modules/domelementtype",
+      "name": "domelementtype",
+      "version": "2.3.0"
+    },
+    {
+      "path": "node_modules/domhandler",
+      "name": "domhandler",
+      "version": "5.0.3"
+    },
+    {
+      "path": "node_modules/handlebars",
+      "name": "handlebars",
+      "version": "4.7.8"
+    },
+    {
+      "path": "node_modules/hangul-js",
+      "name": "hangul-js",
+      "version": "0.2.6"
+    },
+    {
+      "path": "node_modules/htmlparser2",
+      "name": "htmlparser2",
+      "version": "10.0.0"
+    },
+    {
+      "path": "node_modules/htmlparser2/node_modules/entities",
+      "name": "entities",
+      "version": "6.0.0"
+    },
+    {
+      "path": "node_modules/kanji-processor",
+      "name": "kanji-processor",
+      "version": "1.0.2"
+    },
+    {
+      "path": "node_modules/linkedom",
+      "name": "linkedom",
+      "version": "0.18.10"
+    },
+    {
+      "path": "node_modules/parse5",
+      "name": "parse5",
+      "version": "7.2.1"
+    },
+    {
+      "path": "node_modules/source-map",
+      "name": "source-map",
+      "version": "0.6.1"
+    },
+    {
+      "path": "node_modules/uhyphen",
+      "name": "uhyphen",
+      "version": "0.2.0"
+    },
+    {
+      "path": "node_modules/yomitan-handlebars",
+      "name": "@kbn/handlebars",
+      "version": "1.0.0"
+    }
+  ],
+  "maps": {
+    "dexie.js.map": "f838f16270f4f429d8f34b8627798fd9f8614a405c730de8e8074bd7c7acbb83",
+    "zip.js.map": "131e16d2d70301a87628ed1eca26f4703a6ac3a73e01abe2720a1cdc6646efbb",
+    "kanji-processor.js.map": "8d0f916429e5086a923a373724358a8a5d1b49f9cec9012b0bc3438bb3a0d446",
+    "handlebars.js.map": "5ff33eabfdcbb88d962d57b9b0be130cd5abf70fd2b5ca8cadd9153a88755335",
+    "resvg-wasm.js.map": "54885d1f38cc0e0a718ff1841bfddd4f0d3e411c9190a378586e9e9ce502cbf3",
+    "linkedom.js.map": "b9ec5fab69ba3e3088253f21ccf9355260ce655d453bb26f6f15a232cc7b619c",
+    "z-worker.js.map": "349032e18f836abfc499d666a9374f62270cdf6622295de5a78d04ccff4a6d2a",
+    "ucs2length.js.map": "8cc187eb7b7c2f22e41b87433603900adc90a60e76d7bea5642d60c7e0eda00f",
+    "parse5.js.map": "35fb9a06cbf52fdb54fcac594291d81adafa7221606d4d6b4fc8a11e9e7041d6",
+    "hangul-js.js.map": "f09719ae49d30261d9f487ad18b64d8ec82d60f883b8209603b6dc47120e62f1"
+  },
+  "assets": {
+    "fonts/NotoSansJP-Regular.ttf": "7c8597677e9fac0f54d7848ad18bc6a708dfb5baa4ebf4bd91e66efcca313bf3",
+    "data/fonts/kanji-stroke-orders.ttf": "bef60e6782b31bfd4f090153e19afce0aa2f637b45175a847b16ab27217a4378",
+    "data/audio/fallback-bloop.mp3": "724f3a77f5160505a317ee44bff956114775c62fdb0ddc0b4fe89495aa62e595",
+    "data/audio/fallback-click.mp3": "558550f1ce345178454a77328af2e3fe5ea49fbc5478917217aab14503c26077"
+  }
+}

@@ -6,10 +6,10 @@ body:
   - type: markdown
     attributes:
       value: |
-        Please attach the sanitized diagnostics report from Zotero:
+        You may include a diagnostics summary from Zotero:
         **Help → Yomitan — Diagnostics… → Copy Markdown Report** (or **Save Report…**).
         You can also open Diagnostics from **Settings → Yomitan → Diagnostics…**.
-        API keys, local profile paths, and document titles are automatically excluded.
+        Review the report before posting it publicly. Keep detailed errors and logs disabled unless needed.
 
   - type: checkboxes
     id: checklist
@@ -61,18 +61,18 @@ body:
   - type: textarea
     id: diagnostics
     attributes:
-      label: Diagnostics Report or Zotero Debug Output
+      label: Diagnostics Report (optional)
       description: |
         Paste the output of **Help → Yomitan — Diagnostics… → Copy Markdown Report**.
-        If Yomitan failed to load on startup, paste relevant errors from **Tools → Developer → Error Console** or **Help → Debug Output Logging → View Output**.
+        Check for personal information before posting. A report is not required.
       placeholder: "### Yomitan for Zotero — Diagnostics Report ..."
     validations:
-      required: true
+      required: false
 
   - type: textarea
     id: additional-context
     attributes:
       label: Additional context (optional)
-      description: Screenshots, sample document details, or exported Yomitan settings JSON (without Anki API keys) if relevant.
+      description: Screenshots or relevant context you are comfortable sharing publicly. Remove personal information first.
     validations:
       required: false

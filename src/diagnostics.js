@@ -100,6 +100,7 @@ function applyLocalization(host) {
   const textBindings = [
     ["diag-title", "yomitan-diag-title"],
     ["diag-subtitle", "yomitan-diag-subtitle"],
+    ["diag-details-label", "yomitan-diag-details"],
     ["diag-refresh-btn", "yomitan-diag-refresh"],
     ["diag-copy-btn", "yomitan-diag-copy"],
     ["diag-save-btn", "yomitan-diag-save"],
@@ -274,24 +275,38 @@ async function init() {
   const issueBtn = document.getElementById("diag-issue-btn");
   const settingsBtn = document.getElementById("diag-settings-btn");
   const upstreamRevision = await readUpstreamRevision();
+  const detailsInput = /** @type {HTMLInputElement | null} */ (document.getElementById("diag-details"));
 
   /** @type {import("../types/runtime.js").DiagnosticsReport | null} */
   let lastReport = null;
   let lastMarkdown = "";
 
+  let refreshGeneration = 0;
   async function refresh() {
+    const generation = ++refreshGeneration;
+    const includeDetails = detailsInput?.checked === true;
     if (statusEl) statusEl.textContent = "";
-    const [report, templateRenderer] = await Promise.all([host.collectDiagnostics(), probeTemplateRenderer()]);
+    const [report, templateRenderer] = await Promise.all([
+      host.collectDiagnostics({includeDetails}),
+      probeTemplateRenderer(),
+    ]);
     if (upstreamRevision && !report.environment.upstreamRevision) {
       report.environment.upstreamRevision = upstreamRevision;
     }
     report.backend.templateRenderer = templateRenderer;
+    if (generation !== refreshGeneration) return report;
     lastReport = report;
-    lastMarkdown = formatDiagnosticsMarkdown(report);
-    renderReport(report);
+    lastMarkdown = formatDiagnosticsMarkdown(lastReport, {includeDetails});
+    renderReport(lastReport);
     if (markdownEl) markdownEl.textContent = lastMarkdown;
     return report;
   }
+
+  detailsInput?.addEventListener("change", () => {
+    lastMarkdown = "";
+    if (markdownEl) markdownEl.textContent = "";
+    void refresh();
+  });
 
   refreshBtn?.addEventListener("click", () => {
     void refresh();
@@ -329,7 +344,7 @@ async function init() {
   });
 
   issueBtn?.addEventListener("click", () => {
-    const issueUrl = buildIssueReportUrl(lastReport?.environment?.homepageUrl || host.homepageUrl);
+    const issueUrl = buildIssueReportUrl(host.homepageUrl);
     if (issueUrl) host.openExternalUrl(issueUrl);
   });
 

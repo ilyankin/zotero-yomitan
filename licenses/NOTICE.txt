@@ -1,0 +1,53 @@
+Zotero Yomitan: third-party notices
+
+Copyright (C) 2023-2026  Yomitan Authors
+Copyright (C) 2016-2022  Yomichan Authors
+Yomitan is licensed under GPL-3.0-or-later; the full text is in LICENSE.
+
+Yomitan has been modified for Zotero by the Zotero Yomitan contributors.
+Modification period: 2026-12-15 through 2026-12-22.
+Changes include Zotero lifecycle, reader integration, storage, HTTP and
+AnkiConnect transport, resource paths, and dictionary/popup adaptations.
+The modified files and exact changes are recorded in patches/yomitan.patch
+in the source repository: https://github.com/ilyankin/zotero-yomitan
+Pinned upstream: https://github.com/yomidevs/yomitan/tree/93f66dd291bf3ed82a8841ed3cc8bc12c7141f0b
+
+Full, unmodified third-party LICENSE and NOTICE texts follow in legal-npm.html
+and are also provided as individual files in licenses/. The machine-readable
+licenses/manifest.json records versions, source URLs and SHA-256 checksums.
+These components retain their respective licenses.
+
+fonts/NotoSansJP-Regular.ttf is Noto Sans JP version 2.004-H2.
+(c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+License: SIL Open Font License 1.1 (licenses/noto-sans-jp-OFL.txt).
+Original project: https://github.com/notofonts/noto-cjk
+License source: https://github.com/google/fonts/blob/main/ofl/notosansjp/OFL.txt
+
+ data/fonts/kanji-stroke-orders.ttf is KanjiStrokeOrders version 4.001.
+Copyright (C) 2004-2016 Ulrich Apel, the AAAA project and the Wadoku project
+Font assembled in FontForge by Tim Eyre.
+License: BSD-style (licenses/kanji-stroke-orders-copyright.txt).
+Original publisher: https://www.nihilist.org.uk/
+Version 4.001 distribution mirror and original copyright.txt:
+https://aiki.info/kanji/fonts/KanjiStrokeOrders_v4.001/
+The current publisher release is newer; its copyright notice is not substituted
+for the copyright notice accompanying the bundled version.
+
+ data/audio/fallback-bloop.mp3 is Error 8 by UNIVERSFIELD.
+Source: https://pixabay.com/sound-effects/error-8-206492/
+License: Pixabay Content License.
+https://pixabay.com/service/license-summary/
+Full binding terms: https://pixabay.com/service/terms/#license
+Attribution source: pinned Yomitan README.md, Attribution section.
+ data/audio/fallback-click.mp3 is distributed with the pinned Yomitan source;
+no separate third-party attribution is declared there.
+
+The resvg JavaScript wrapper is MPL-2.0. Its source is available at:
+https://github.com/yisibl/resvg-js/tree/9ca058462ac529120c8cc84ddcd6fef644cc5406
+The native resvg.wasm binary is not included in this XPI.
+
+The dexie-export-import prebuilt bundle includes Typeson, Typeson Registry,
+base64-arraybuffer-es6 and Clarinet; Dexie also embeds tslib and
+safari-14-idb-fix. Their licenses are included even though they do not appear
+as installed runtime dependencies. Babel helper code embedded in Typeson
+retains the Babel MIT license provided in licenses/babel-helpers-LICENSE.txt.
