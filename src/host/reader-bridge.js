@@ -9,6 +9,13 @@ import {
 import {CHROME_BASE} from "./constants.js";
 import {isDeadObject, isWindowAlive} from "./platform.js";
 
+/** @param {unknown} error */
+function logUnexpectedReaderError(error) {
+  const msg = String(error || "");
+  if (/dead object|Permission denied|SecurityError|NS_ERROR_NOT_INITIALIZED/i.test(msg)) return;
+  if (typeof Zotero !== "undefined") Zotero.logError(error);
+}
+
 /**
  * @typedef {{
  *   observers: MutationObserver[],
@@ -303,7 +310,9 @@ export class ReaderBridge {
           if (!isWindowAlive(cw)) return;
           this._attachToDocumentWindow(cw, hostWindow, reader, readerType, record);
           this._watchNestedIframes(cw, hostWindow, reader, readerType, record);
-        } catch {}
+        } catch (error) {
+          logUnexpectedReaderError(error);
+        }
       };
 
       attachChild();
@@ -397,7 +406,9 @@ export class ReaderBridge {
               hookIframe(el);
             }
           }
-        } catch {}
+        } catch (error) {
+          logUnexpectedReaderError(error);
+        }
       }, 250);
       record.cleanups.push(() => {
         try {

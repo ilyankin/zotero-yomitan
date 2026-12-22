@@ -41,6 +41,7 @@ try {
 
   const bootstrapBuild = await build({
     write: false,
+    logLevel: "silent",
     entryPoints: ["src/bootstrap.js"],
     outfile: join(stage, "bootstrap.js"),
     bundle: true,
@@ -59,11 +60,17 @@ try {
     },
     legalComments: "eof",
   });
+  assert.equal(
+    bootstrapBuild.warnings.length,
+    0,
+    "Unexpected bootstrap esbuild warnings: " + bootstrapBuild.warnings.map((w) => w.text).join("; "),
+  );
 
   /** @type {Set<string>} */
   const loaded = new Set();
-  const {metafile, outputFiles} = await build({
+  const {metafile, outputFiles, warnings} = await build({
     write: false,
+    logLevel: "silent",
     entryPoints: [
       "src/background.js",
       "src/popup.js",
@@ -94,6 +101,20 @@ try {
     ],
     legalComments: "eof",
   });
+  const unexpectedWarnings = warnings.filter(
+    (w) =>
+      !(
+        w.id === "empty-import-meta" &&
+        w.location?.file &&
+        relative(vendor, w.location.file).split(sep).join("/") === "ext/js/application.js"
+      ),
+  );
+  assert.equal(
+    unexpectedWarnings.length,
+    0,
+    "Unexpected esbuild warnings: " +
+      unexpectedWarnings.map((w) => `${w.location?.file}:${w.location?.line} ${w.text}`).join("; "),
+  );
   verifyBundles(vendor, bundles, loaded, metafile.outputs);
   console.log(`Verified ${loaded.size} patched modules in esbuild outputs`);
 
