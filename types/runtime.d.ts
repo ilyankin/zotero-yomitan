@@ -207,6 +207,7 @@ export interface RuntimeContextEntry {
   tabId: number;
   frameId: number;
   listeners: Set<RuntimeMessageListener>;
+  crossFrameHandlers?: Map<string, (params: unknown) => unknown>;
   url: string;
 }
 
@@ -479,6 +480,7 @@ export interface ChromeShimContext {
   tabId?: number;
   frameId?: number;
   win?: Window;
+  crossFrameHandlers?: Map<string, (params: unknown) => unknown>;
   onCrossFrameInvoke?: (
     action: string,
     params: Record<string, unknown> | undefined,

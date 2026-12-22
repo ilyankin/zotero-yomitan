@@ -226,6 +226,7 @@ export function installChromeShim(host, context) {
     tabId,
     frameId,
     listeners: localListeners,
+    crossFrameHandlers: context.crossFrameHandlers,
     url: senderInfo.url,
   });
 
@@ -646,14 +647,14 @@ async function drawMediaDirectly(api, requests) {
 }
 
 /**
+ * @param {import("./host/host.js").YomitanHost | null | undefined} host
  * @param {number} tabId
  * @param {number} frameId
+ * @param {Map<string, (params: unknown) => unknown>} handlers
  * @param {import("../types/runtime.js").ChromeShimContext["onCrossFrameInvoke"]} onInvoke
  * @returns {import("../types/runtime.js").HybridCrossFrame}
  */
-function createHybridCrossFrame(tabId, frameId, onInvoke) {
-  /** @type {Map<string, (...args: unknown[]) => unknown>} */
-  const handlers = new Map();
+function createHybridCrossFrame(host, tabId, frameId, handlers, onInvoke) {
   return {
     tabId,
     frameId,
@@ -663,13 +664,21 @@ function createHybridCrossFrame(tabId, frameId, onInvoke) {
     },
     async invoke(targetFrameId, action, params) {
       if (typeof onInvoke === "function") {
-        return await onInvoke(action, params, {tabId, targetFrameId});
+        const result = await onInvoke(action, params, {tabId, targetFrameId});
+        if (result !== undefined) return result;
+      }
+      if (typeof host?.invokeCrossFrame === "function") {
+        return await host.invokeCrossFrame(tabId, targetFrameId, action, params);
       }
       return undefined;
     },
     async invokeTab(targetTabId, targetFrameId, action, params) {
       if (typeof onInvoke === "function") {
-        return await onInvoke(action, params, {tabId: targetTabId, targetFrameId});
+        const result = await onInvoke(action, params, {tabId: targetTabId, targetFrameId});
+        if (result !== undefined) return result;
+      }
+      if (typeof host?.invokeCrossFrame === "function") {
+        return await host.invokeCrossFrame(targetTabId, targetFrameId, action, params);
       }
       return undefined;
     },
@@ -678,10 +687,11 @@ function createHybridCrossFrame(tabId, frameId, onInvoke) {
 }
 
 /**
+ * @param {import("./host/host.js").YomitanHost} host
  * @param {import("../types/runtime.js").ChromeShimContext} context
  */
-function buildHybridApplication(context) {
-  const {tabId = 0, frameId = 0, onCrossFrameInvoke} = context;
+function buildHybridApplication(host, context) {
+  const {tabId = 0, frameId = 0, crossFrameHandlers = new Map(), onCrossFrameInvoke} = context;
   const webExtension = new WebExtension();
   const api = new API(webExtension, null, null);
   api.drawMedia = (requests) => {
@@ -689,7 +699,7 @@ function buildHybridApplication(context) {
   };
   api.connectToDatabaseWorker = () => {};
 
-  const crossFrame = createHybridCrossFrame(tabId, frameId, onCrossFrameInvoke);
+  const crossFrame = createHybridCrossFrame(host, tabId, frameId, crossFrameHandlers, onCrossFrameInvoke);
   const application = new Application(api, crossFrame);
   application.prepare();
   return {application, api, crossFrame, webExtension};
@@ -703,8 +713,10 @@ function buildHybridApplication(context) {
  * @param {import("../types/runtime.js").ChromeShimContext} context
  */
 export function createHybridApplicationSync(host, context) {
-  installChromeShim(host, context);
-  return buildHybridApplication(context);
+  const crossFrameHandlers = context.crossFrameHandlers ?? new Map();
+  const enrichedContext = {...context, crossFrameHandlers};
+  installChromeShim(host, enrichedContext);
+  return buildHybridApplication(host, enrichedContext);
 }
 
 /**
@@ -712,7 +724,9 @@ export function createHybridApplicationSync(host, context) {
  * @param {import("../types/runtime.js").ChromeShimContext} context
  */
 export async function createHybridApplication(host, context) {
-  installChromeShim(host, context);
+  const crossFrameHandlers = context.crossFrameHandlers ?? new Map();
+  const enrichedContext = {...context, crossFrameHandlers};
+  installChromeShim(host, enrichedContext);
   await host.waitForBackendReady();
-  return buildHybridApplication(context);
+  return buildHybridApplication(host, enrichedContext);
 }

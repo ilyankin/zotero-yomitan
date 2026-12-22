@@ -9,11 +9,6 @@
 .outline-item[href="#accessibility"],
 .outline-item[href="#security"],
 
-/* Unbundled preview sidebar and its mobile FAB toggle */
-.content-right,
-.preview-sidebar,
-.fab-container-item-popup-preview,
-
 /* Browser keyboard shortcuts, and webpage-only popup CSS */
 [data-modal-action="show,extension-keyboard-shortcuts"],
 #custom-popup-outer-css,

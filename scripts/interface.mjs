@@ -407,7 +407,7 @@ export async function verifyAccessibility(files) {
       "no-implicit-close": "error",
     },
   });
-  for (const page of ["settings", "popup", "background", "diagnostics", "template-renderer"]) {
+  for (const page of ["settings", "popup", "popup-preview", "background", "diagnostics", "template-renderer"]) {
     const html = files.get(page + ".html")?.toString() ?? "";
     const report = await validate.validateString(html);
     assert(

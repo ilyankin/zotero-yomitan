@@ -70,6 +70,7 @@ try {
     entryPoints: [
       "src/background.js",
       "src/popup.js",
+      "src/popup-preview.js",
       "src/settings.js",
       "src/diagnostics.js",
       "src/template-renderer.js",

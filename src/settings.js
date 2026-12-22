@@ -14,6 +14,7 @@ import {GenericSettingController} from "yomitan/js/pages/settings/generic-settin
 import {KeyboardShortcutController} from "yomitan/js/pages/settings/keyboard-shortcuts-controller.js";
 import {LanguagesController} from "yomitan/js/pages/settings/languages-controller.js";
 import {ModalController} from "yomitan/js/pages/settings/modal-controller.js";
+import {PopupPreviewController} from "yomitan/js/pages/settings/popup-preview-controller.js";
 import {ProfileController} from "yomitan/js/pages/settings/profile-controller.js";
 import {RecommendedSettingsController} from "yomitan/js/pages/settings/recommended-settings-controller.js";
 import {ScanInputsController} from "yomitan/js/pages/settings/scan-inputs-controller.js";
@@ -64,6 +65,9 @@ async function init() {
 
   hideBrowserOnlySettings(document);
   document.body.hidden = false;
+
+  const popupPreviewController = new PopupPreviewController(settingsController);
+  popupPreviewController.prepare();
 
   const preparePromises = [];
 

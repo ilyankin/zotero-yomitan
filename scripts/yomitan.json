@@ -1,7 +1,8 @@
 {
   "revision": "93f66dd291bf3ed82a8841ed3cc8bc12c7141f0b",
   "bundles": {
-    "ext/js/app/theme-controller.js": ["popup.js", "settings.js"],
+    "ext/js/app/popup.js": ["popup-preview.js"],
+    "ext/js/app/theme-controller.js": ["popup.js", "popup-preview.js", "settings.js"],
     "ext/js/background/backend.js": ["background.js"],
     "ext/js/background/request-builder.js": ["background.js"],
     "ext/js/comm/anki-connect.js": ["background.js", "settings.js"],
@@ -19,6 +20,8 @@
     "ext/js/pages/settings/dictionary-controller.js": ["settings.js"],
     "ext/js/pages/settings/dictionary-import-controller.js": ["settings.js"],
     "ext/js/pages/settings/modal-controller.js": ["settings.js"],
+    "ext/js/pages/settings/popup-preview-controller.js": ["settings.js"],
+    "ext/js/pages/settings/popup-preview-frame.js": ["popup-preview.js"],
     "ext/js/pages/settings/settings-display-controller.js": ["settings.js"],
     "ext/js/templates/template-renderer-proxy.js": ["popup.js", "settings.js"]
   },
@@ -28,6 +31,7 @@
     "ext/css/settings.css",
     "ext/data/schemas/options-schema.json",
     "ext/legal.html",
+    "ext/popup-preview.html",
     "ext/popup.html",
     "ext/settings.html",
     "ext/template-renderer.html",

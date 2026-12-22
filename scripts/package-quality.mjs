@@ -156,6 +156,7 @@ export function verifySize(files) {
       "bootstrap.js": 145000,
       "settings.js": 3800000,
       "popup.js": 1100000,
+      "popup-preview.js": 1500000,
       "diagnostics.js": 40000,
       "reader-scanner.js": 260000,
       "template-renderer.js": 1050000,

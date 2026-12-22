@@ -14,7 +14,12 @@ function getDefaultOptionsContext() {
 
 async function init() {
   const host = resolveHost(window);
-  const tabId = host.allocateTabId();
+  const previewTabId =
+    window.parent !== window && typeof window.parent?.__yomitanPopupPreviewTabId === "number"
+      ? window.parent.__yomitanPopupPreviewTabId
+      : null;
+  const isEmbeddedPreview = previewTabId !== null;
+  const tabId = isEmbeddedPreview ? previewTabId : host.allocateTabId();
   let currentSize = {width: 440, height: 340};
   let lastQuery = "";
   let isVisible = false;
@@ -37,7 +42,7 @@ async function init() {
     win: window,
     onCrossFrameInvoke(action, params) {
       if (action === "frontendClosePopup") {
-        host.hidePopup(window);
+        if (!isEmbeddedPreview) host.hidePopup(window);
         return;
       }
       if (action === "popupFactoryGetFrameSize" || action === "popupGetSize") {
@@ -53,7 +58,7 @@ async function init() {
           width: Math.max(260, Math.round(params.width)),
           height: Math.max(180, Math.round(params.height)),
         };
-        host.resizePopup(window, currentSize.width, currentSize.height);
+        if (!isEmbeddedPreview) host.resizePopup(window, currentSize.width, currentSize.height);
         return true;
       }
       if (action === "frontendGetPopupSelectionText") {
@@ -260,7 +265,7 @@ async function init() {
 
   window.__yomitanPopup = controller;
   document.documentElement.dataset.loaded = "true";
-  host.registerPopupController(window, controller);
+  if (!isEmbeddedPreview) host.registerPopupController(window, controller);
   return controller;
 }
 

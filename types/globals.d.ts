@@ -82,6 +82,8 @@ declare global {
     __yomitanBackend?: YomitanBackendLike;
     __yomitanPopup?: PopupController;
     __yomitanPopupReady?: Promise<PopupController>;
+    __yomitanPopupPreviewTabId?: number;
+    __yomitanPopupPreviewReady?: Promise<void>;
     __yomitanOpenMedia?: (blobUrl: string, mediaType?: string) => void;
     __yomitanSettings?: Record<string, unknown>;
     __yomitanSettingsReady?: Promise<void>;

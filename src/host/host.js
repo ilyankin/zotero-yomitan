@@ -327,6 +327,24 @@ export class YomitanHost {
     return this._dispatchToListeners(targets, senderInfo, message);
   }
 
+  /**
+   * @param {number} targetTabId
+   * @param {number} targetFrameId
+   * @param {string} action
+   * @param {unknown} params
+   * @returns {Promise<unknown>}
+   */
+  async invokeCrossFrame(targetTabId, targetFrameId, action, params) {
+    for (const ctx of this._contexts) {
+      if (ctx.tabId !== targetTabId || ctx.frameId !== targetFrameId) continue;
+      const handler = ctx.crossFrameHandlers?.get(action);
+      if (typeof handler === "function") {
+        return await handler(params);
+      }
+    }
+    return undefined;
+  }
+
   /** @param {Window | null | undefined} win */
   ensureBackground(win) {
     if (!isWindowAlive(win)) return;

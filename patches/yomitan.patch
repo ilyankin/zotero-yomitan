@@ -287,6 +287,19 @@ index 38e3e15f81642a48b5d60615e08707ad0e068120..021b4771a3334c3b3da1a8bbee77261b
                                          "default": "site"
                                      },
                                      "customPopupCss": {
+diff --git a/ext/js/app/popup.js b/ext/js/app/popup.js
+index 7aa6d1c6c1c9191907654a6de52bf3fb311adca1..f2e2fca68f1b0fd9a49aabc133da9c1e4c0e51c5 100644
+--- a/ext/js/app/popup.js
++++ b/ext/js/app/popup.js
+@@ -69,7 +69,7 @@ export class Popup extends EventDispatcher {
+         /** @type {number} */
+         this._contentScale = 1;
+         /** @type {string} */
+-        this._targetOrigin = chrome.runtime.getURL('/').replace(/\/$/, '');
++        this._targetOrigin = new URL(chrome.runtime.getURL('/')).origin;
+         /** @type {?import('core').Timeout} */
+         this._hidePopupTimer = null;
+ 
 diff --git a/ext/js/app/theme-controller.js b/ext/js/app/theme-controller.js
 index 28eccc67943d2a59376d96d49e231cb54d8688bc..0b79bff2f73493f301ecc34ae380b76d91b89773 100644
 --- a/ext/js/app/theme-controller.js
@@ -717,6 +730,41 @@ index a17dc215f130b452abbc8ac5894d29cc912d96c4..df6956587093f1df5a2f7bb7db4a28b2
                  document.body.appendChild(template);
              }
          }
+diff --git a/ext/js/pages/settings/popup-preview-controller.js b/ext/js/pages/settings/popup-preview-controller.js
+index baf4e627c98c9f1bc79462909ee30b3955823b03..214a454832daf44dab23f770588da65edee0c7a6 100644
+--- a/ext/js/pages/settings/popup-preview-controller.js
++++ b/ext/js/pages/settings/popup-preview-controller.js
+@@ -26,7 +26,7 @@ export class PopupPreviewController {
+         /** @type {import('./settings-controller.js').SettingsController} */
+         this._settingsController = settingsController;
+         /** @type {string} */
+-        this._targetOrigin = chrome.runtime.getURL('/').replace(/\/$/, '');
++        this._targetOrigin = new URL(chrome.runtime.getURL('/')).origin;
+         /** @type {HTMLIFrameElement} */
+         this._frame = querySelectorNotNull(document, '#popup-preview-frame');
+         /** @type {HTMLTextAreaElement} */
+@@ -57,7 +57,7 @@ export class PopupPreviewController {
+         );
+ 
+ 
+-        this._frame.src = '/popup-preview.html';
++        this._frame.src = 'popup-preview.html';
+     }
+ 
+     // Private
+diff --git a/ext/js/pages/settings/popup-preview-frame.js b/ext/js/pages/settings/popup-preview-frame.js
+index be1e8ee5ad1d93c06a2e77a9c0458f39002e678a..fbb91f2bf1e66817fa717d901c6370bdd8cae7c5 100644
+--- a/ext/js/pages/settings/popup-preview-frame.js
++++ b/ext/js/pages/settings/popup-preview-frame.js
+@@ -57,7 +57,7 @@ export class PopupPreviewFrame {
+         /** @type {EventListenerCollection} */
+         this._exampleTextInputEvents = new EventListenerCollection();
+         /** @type {string} */
+-        this._targetOrigin = chrome.runtime.getURL('/').replace(/\/$/, '');
++        this._targetOrigin = new URL(chrome.runtime.getURL('/')).origin;
+         /** @type {import('language').LanguageSummary[]} */
+         this._languageSummaries = [];
+         /** @type {ThemeController} */
 diff --git a/ext/js/pages/settings/settings-display-controller.js b/ext/js/pages/settings/settings-display-controller.js
 index ba48ce83ade67ec1679ed449f3544f6d5d7a3d93..ff3f3a40a613ed088a324f949c72f28f0f36b986 100644
 --- a/ext/js/pages/settings/settings-display-controller.js
@@ -1055,6 +1103,38 @@ index 7dd0b028dde8d8c66732bb217e2d5aee432ba846..1b5ff888481a34162284367459635e6b
  
     <!-- Main content -->
     <div class="content-outer">
+diff --git a/ext/popup-preview.html b/ext/popup-preview.html
+index 3da26eda4a92374555fc88972bba4ac146761b2a..c4ff875b4e977c2a087c0daf7dbce11295af09ba 100644
+--- a/ext/popup-preview.html
++++ b/ext/popup-preview.html
+@@ -4,16 +4,17 @@
+     <meta charset="UTF-8">
+     <meta name="viewport" content="width=device-width,initial-scale=1">
+     <title>Yomitan Popup Preview</title>
+-    <link rel="icon" type="image/png" href="/images/icon16.png" sizes="16x16">
+-    <link rel="icon" type="image/png" href="/images/icon19.png" sizes="19x19">
+-    <link rel="icon" type="image/png" href="/images/icon32.png" sizes="32x32">
+-    <link rel="icon" type="image/png" href="/images/icon38.png" sizes="38x38">
+-    <link rel="icon" type="image/png" href="/images/icon48.png" sizes="48x48">
+-    <link rel="icon" type="image/png" href="/images/icon64.png" sizes="64x64">
+-    <link rel="icon" type="image/png" href="/images/icon128.png" sizes="128x128">
+-    <link rel="stylesheet" type="text/css" href="/css/popup-preview.css">
+-    <link rel="stylesheet" type="text/css" href="/css/popup-outer.css" id="popup-outer-css">
+-    <script src="/js/pages/settings/popup-preview-frame-main.js" type="module"></script>
++    <link rel="icon" type="image/png" href="images/icon16.png" sizes="16x16">
++    <link rel="icon" type="image/png" href="images/icon19.png" sizes="19x19">
++    <link rel="icon" type="image/png" href="images/icon32.png" sizes="32x32">
++    <link rel="icon" type="image/png" href="images/icon38.png" sizes="38x38">
++    <link rel="icon" type="image/png" href="images/icon48.png" sizes="48x48">
++    <link rel="icon" type="image/png" href="images/icon64.png" sizes="64x64">
++    <link rel="icon" type="image/png" href="images/icon128.png" sizes="128x128">
++    <link rel="stylesheet" type="text/css" href="css/popup-preview.css">
++    <link rel="stylesheet" type="text/css" href="css/popup-outer.css" id="popup-outer-css">
++    <link rel="stylesheet" type="text/css" href="themes-zotero.css">
++    <script src="popup-preview.js"></script>
+ </head>
+ <body>
+ 
 diff --git a/ext/popup.html b/ext/popup.html
 index 592797dc466c9d1beaaba2ceb267693a4b6a0768..37fb5404722957df702bc7c52f5c1395594238a4 100644
 --- a/ext/popup.html

@@ -495,3 +495,32 @@ declare module "yomitan/js/pages/settings/recommended-settings-controller.js" {
     prepare(): Promise<void>;
   }
 }
+
+declare module "yomitan/js/app/popup-factory.js" {
+  import type {Application} from "yomitan/js/application.js";
+
+  export class PopupFactory {
+    constructor(application: Application);
+    prepare(): void;
+  }
+}
+
+declare module "yomitan/js/pages/settings/popup-preview-controller.js" {
+  import type {SettingsController} from "yomitan/js/pages/settings/settings-controller.js";
+
+  export class PopupPreviewController {
+    constructor(settingsController: SettingsController);
+    prepare(): void;
+  }
+}
+
+declare module "yomitan/js/pages/settings/popup-preview-frame.js" {
+  import type {Application} from "yomitan/js/application.js";
+  import type {PopupFactory} from "yomitan/js/app/popup-factory.js";
+  import type {HotkeyHandler} from "yomitan/js/input/hotkey-handler.js";
+
+  export class PopupPreviewFrame {
+    constructor(application: Application, popupFactory: PopupFactory, hotkeyHandler: HotkeyHandler);
+    prepare(): Promise<void>;
+  }
+}
