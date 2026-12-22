@@ -53,7 +53,9 @@
     "verify:upstream-parity": "npm run build && node tests/zotero.mjs --only=parity",
     "verify:lifecycle": "npm run build && node tests/zotero.mjs --only=lifecycle",
     "verify:performance": "npm run build && node tests/zotero.mjs --only=performance",
-    "verify:storage": "node --test tests/unit/storage.test.mjs && npm run build && node tests/zotero.mjs --only=storage"
+    "verify:storage": "node --test tests/unit/storage.test.mjs && npm run build && node tests/zotero.mjs --only=storage",
+    "release:publish": "node scripts/release.mjs",
+    "release:simulate": "node --test tests/unit/release.test.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

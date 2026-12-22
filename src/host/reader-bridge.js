@@ -6,6 +6,7 @@ import {
   getReaderHostWindow,
   getReaderRootWindow,
 } from "../reader/reader-adapter.js";
+import {LookupHints} from "./lookup-hints.js";
 import {CHROME_BASE} from "./constants.js";
 import {isDeadObject, isWindowAlive, unwaiveXrays} from "./platform.js";
 
@@ -32,6 +33,7 @@ export class ReaderBridge {
   /** @param {import("./host.js").YomitanHost} host */
   constructor(host) {
     this._host = host;
+    this.lookupHints = new LookupHints(host);
     /** @type {WeakMap<object, AttachedReaderRecord>} */
     this._attachedReaders = new WeakMap();
     /** @type {Set<AttachedReaderRecord>} */
@@ -186,6 +188,15 @@ export class ReaderBridge {
     if (!rootWin) return false;
     for (const w of collectAllSubWindows(rootWin)) {
       if (this.getReaderHandle(w)?.lookupCurrentSelection?.()) return true;
+    }
+    if (reader?.type === "pdf") {
+      const win = getReaderHostWindow(reader);
+      if (win) {
+        void this.lookupHints.check(win, {depth: 0, url: this._host.getReaderMetadata(reader).url}, reader, {
+          emptySelection: true,
+        });
+        return true;
+      }
     }
     return false;
   }
@@ -541,6 +552,7 @@ export class ReaderBridge {
   }
 
   cleanupAll() {
+    this.lookupHints.cleanup();
     for (const entry of this._scanTimers) {
       try {
         if (isWindowAlive(entry.win)) entry.win.clearTimeout(entry.id);

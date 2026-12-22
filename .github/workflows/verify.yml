@@ -49,6 +49,8 @@ jobs:
             ext: "tar.xz"
           - zotero: "10.0.11"
             ext: "tar.xz"
+          - zotero: "11.0"
+            ext: "tar.xz"
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -62,7 +64,7 @@ jobs:
       - name: Install Linux runtime dependencies for Zotero
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends bzip2 libdbus-glib-1-2 libxt6 xvfb xz-utils zip
+          sudo apt-get install -y --no-install-recommends bzip2 fonts-noto-cjk libdbus-glib-1-2 libxt6 xvfb xz-utils zip
       - name: Cache Zotero ${{ matrix.zotero }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -83,6 +85,7 @@ jobs:
       - name: Run Zotero integration suite on ${{ matrix.zotero }}
         env:
           ZOTERO_BIN: ${{ runner.temp }}/zotero/zotero
+          EXPECTED_ZOTERO_VERSION: ${{ matrix.zotero }}
         run: xvfb-run -a --server-args="-screen 0 1280x960x24" node tests/zotero.mjs
       - name: Upload Zotero ${{ matrix.zotero }} screenshots and results
         if: always()
@@ -94,3 +97,39 @@ jobs:
             dist/settings.png
             dist/popup-structured.png
           if-no-files-found: ignore
+
+  release:
+    needs: [verify, zotero-integration]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: release-publication
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: zotero-yomitan-xpi
+          path: dist
+      - name: Verify tested artifact against canonical release build and licenses
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          npm run verify:release
+          npm run verify:licenses
+      - name: Publish verified XPI and SHA256, then update feed with optimistic locking
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: npm run release:publish

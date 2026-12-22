@@ -11,6 +11,8 @@ Yomitan for Zotero processes reader text locally to search imported dictionaries
 | AnkiConnect server and API key        | Stored with Yomitan settings in that JSON file. The key is not stored in macOS Keychain or a dedicated encrypted credential store. |
 | Current lookup and reader context     | Read from the active reader to resolve words and populate configured flashcard fields.                                             |
 
+The [storage bridge](src/host/storage.js) writes settings through `yomitan-storage.json.tmp` and keeps the previous snapshot as `yomitan-storage.json.bak`. If the main file is missing or damaged, the plugin tries the backup. The next successful save preserves a damaged original as `yomitan-storage.json.corrupt`. These files can contain earlier API keys, including keys removed from the current settings. Protect them like the main file.
+
 Protect your Zotero profile and its backups as private data. Settings exports may include integration credentials. Inspect them before sharing. Delete dictionaries through Yomitan's dictionary settings. Removing the plugin does not guarantee deletion of settings or IndexedDB data. Back up the profile before any manual cleanup.
 
 ## Network access

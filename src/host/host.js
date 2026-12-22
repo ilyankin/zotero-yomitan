@@ -98,6 +98,8 @@ export class YomitanHost {
 
     this._storage = createStorageManager({
       logError: (error) => this.logError("storage", error),
+      onError: (operation) => this.showToast(this.l10n(`yomitan-storage-${operation}-failed`), {closeTime: 8000}),
+      onRecovery: () => this.showToast(this.l10n("yomitan-storage-recovered"), {closeTime: 8000}),
     });
     this.storageLocal = this._storage.storageLocal;
     this.storageSession = this._storage.storageSession;
@@ -401,7 +403,20 @@ export class YomitanHost {
    * @param {import("../../types/runtime.js").PopupLookupExtra} [extra]
    */
   lookupTextInPopup(hostWindow, text, anchorRect, extra = {}) {
+    if (normalizeLookupText(text)) {
+      void this.checkLookupHint(hostWindow, extra.optionsContext || {depth: 0, url: "zotero://reader"}, null);
+    }
     return this._popupManager.lookupTextInPopup(hostWindow, text, anchorRect, extra);
+  }
+
+  /**
+   * @param {Window} win
+   * @param {import("../../types/runtime.js").OptionsContext} context
+   * @param {import("../../types/runtime.js").ZoteroReaderLike | null | undefined} reader
+   * @param {{emptySelection?: boolean, checkPdf?: boolean}} [options]
+   */
+  checkLookupHint(win, context, reader, options = {}) {
+    return this._readerBridge.lookupHints.check(win, context, reader, options);
   }
 
   /** @param {Window | null | undefined} hostWindow */

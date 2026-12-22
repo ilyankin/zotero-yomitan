@@ -626,6 +626,14 @@ async function testPdfEdgeCases(mainWin, doc) {
   }
   emptyTarget.handle.scanAt(200, 200);
   await sleep(250);
+  Zotero.Yomitan.lookupSelectionInWindow(mainWin);
+  const hint = await waitFor(
+    () => doc.querySelector('[data-yomitan-lookup-hint="yomitan-hint-pdf-no-text"]'),
+    5000,
+    80,
+    "OCR hint on a page with no text layer",
+  );
+  hint.querySelector("button").click();
   const emptyPdfErrors = emptyTarget.handle.debugState.errors.length;
   const emptyPdfHighlights = emptyTarget.win.document.querySelectorAll(".yomitan-zotero-highlight-box").length;
   return {rotatedPdfTerm, emptyPdfErrors, emptyPdfHighlights};
@@ -1091,6 +1099,55 @@ async function cyclePlugin(win) {
   return true;
 }
 
+// Zotero 11 opens a reader-only main window instead of a separate reader window.
+async function testReaderInSecondWindow(mainWin) {
+  const item = await Zotero.Attachments.importFromFile({
+    file: FIXTURE_EPUB,
+    libraryID: Zotero.Libraries.userLibraryID,
+  });
+  const reader = await Zotero.Reader.open(item.id, undefined, {openInWindow: true});
+  await reader._initPromise;
+  const win = await waitFor(
+    () => Zotero.getMainWindows().find((w) => w !== mainWin && w.Zotero_Tabs?.selectedID === reader.tabID),
+    15000,
+    80,
+    "reader tab in its own main window",
+  );
+  try {
+    const {handle, rect} = await waitFor(
+      () => {
+        for (const frame of Zotero.Yomitan._collectAllSubWindows(reader._iframeWindow)) {
+          const start = frame.document?.getElementById("p1")?.firstChild;
+          const handle = Zotero.Yomitan.getReaderHandle(frame);
+          if (!start || !handle) continue;
+          const range = frame.document.createRange();
+          range.setStart(start, 0);
+          range.setEnd(start, 1);
+          const rect = range.getBoundingClientRect();
+          if (rect.width && rect.height) return {handle, rect};
+        }
+        return null;
+      },
+      15000,
+      80,
+      "automatic scanner attachment in second main window",
+    );
+    handle.scanAt(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    await waitFor(
+      () => getFirstHeadwordText(getPopupFrame(win.document)?.contentDocument) === "打ち込む",
+      10000,
+      80,
+      "lookup in second main window",
+    );
+    if (Zotero.Yomitan._resolveHostWindowForPopupFrame(getPopupFrame(win.document).contentWindow) !== win) {
+      throw new Error("Reader popup belongs to the wrong main window");
+    }
+    return true;
+  } finally {
+    win.close();
+  }
+}
+
 async function exercise() {
   for (const api of [
     "Reader.registerEventListener",
@@ -1116,6 +1173,16 @@ async function exercise() {
 
   await waitFor(() => Zotero.Yomitan, 15000, 50, "Zotero.Yomitan host");
   await waitFor(() => Zotero.Yomitan._backendReady, 20000, 80, "Yomitan backend ready");
+  if (phase === "recovery") {
+    const settings = await Zotero.Yomitan.storageLocal.getAll();
+    await Zotero.Yomitan.storageLocal.set({afterRecovery: true});
+    await finish({
+      version: Zotero.version,
+      pid: Services.appinfo.processID,
+      recovered: settings.testPersistence === "日本語",
+    });
+    return;
+  }
   // Zotero.MenuManager may populate menu items lazily on popupshowing; trigger if not yet in DOM.
   if (!findToolsSettingsItem()) {
     const toolsPopup = doc.getElementById("menu_ToolsPopup");
@@ -1144,6 +1211,8 @@ async function exercise() {
     const local = await Zotero.Yomitan.storageLocal.getAll();
     const session = Zotero.Yomitan.storageSession.getAll();
     const persistedSettings = local.testPersistence === "日本語" && !("testPersistence" in session);
+    // Force a second successful write so the previous snapshot is a real IOUtils backup.
+    await Zotero.Yomitan.storageLocal.set({backupProbe: true});
     if (TEST_ONLY === "storage") {
       await finish({
         persistedSettings,
@@ -1158,7 +1227,9 @@ async function exercise() {
     await runPopupLeakCheck(mainWin, doc);
     const lifecycle = await cyclePlugin(mainWin);
     const reloadedDictionaries = await Zotero.Yomitan._backend._dictionaryDatabase.getDictionaryInfo();
+    const secondWindowLookup = parseInt(Zotero.version, 10) >= 11 ? await testReaderInSecondWindow(mainWin) : null;
     await finish({
+      secondWindowLookup,
       ...timings,
       lifecycle,
       persistedSettings,
@@ -1184,6 +1255,16 @@ async function exercise() {
   const prefPaneRegistered = Boolean(
     Zotero.Yomitan.prefPaneID || registeredPanes.some((p) => p?.pluginID === "yomitan@ilyankin.github.io"),
   );
+  await Zotero.Yomitan.lookupTextInPopup(mainWin, "打ち込む", {left: 10, top: 10, right: 50, bottom: 30});
+  const hint = await waitFor(
+    () => doc.querySelector('[data-yomitan-lookup-hint="yomitan-hint-no-dictionaries"]'),
+    5000,
+    80,
+    "first lookup without dictionaries",
+  );
+  Zotero.Yomitan.hidePopupForWindow(mainWin);
+  hint.querySelector("button").click();
+  await waitFor(() => doc.getElementById("yomitan-settings-iframe"), 10000, 80, "dictionary setup action");
   toolsSettingsItem.doCommand();
 
   const settingsWin = await waitFor(

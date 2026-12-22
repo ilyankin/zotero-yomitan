@@ -7,3 +7,16 @@ body {
   overflow: hidden;
   color-scheme: light dark;
 }
+
+/* Only missing glyphs reach this bundled face; keep native and configured fonts first. */
+@font-face {
+  font-family: "Zotero Yomitan Japanese";
+  src: url("fonts/NotoSansJP-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif, "Zotero Yomitan Japanese";
+}

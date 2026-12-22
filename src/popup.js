@@ -5,6 +5,7 @@ import {DisplayResizer} from "yomitan/js/display/display-resizer.js";
 import {Display} from "yomitan/js/display/display.js";
 import {DocumentFocusController} from "yomitan/js/dom/document-focus-controller.js";
 import {HotkeyHandler} from "yomitan/js/input/hotkey-handler.js";
+import {withJapaneseFallback} from "./core/popup-font.js";
 import {createHybridApplication, resolveHost} from "./chrome-shim.js";
 
 function getDefaultOptionsContext() {
@@ -77,6 +78,11 @@ async function init() {
   hotkeyHandler.prepare(application.crossFrame);
 
   display = new Display(application, "popup", documentFocusController, hotkeyHandler);
+  // Upstream reapplies the configured font whenever the profile changes.
+  const setFontOptions = display.setFontOptions.bind(display);
+  display.setFontOptions = (fontFamily, fontSize, lineHeight) => {
+    setFontOptions(withJapaneseFallback(fontFamily), fontSize, lineHeight);
+  };
   await display.prepare();
   const fallbackCopyText = display._copyText?.bind(display);
   display._copyText = (/** @type {string} */ text) => {

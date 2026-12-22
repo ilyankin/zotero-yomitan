@@ -102,50 +102,68 @@ function reportStorageCallbackError(error) {
 
 /**
  * @param {import("../types/runtime.js").StorageLocalArea | import("../types/runtime.js").StorageSessionArea} area
+ * @param {(error: Error | null) => void} setLastError
  * @returns {import("../types/runtime.js").ChromeStorageArea}
  */
-function createStorageArea(area) {
+function createStorageArea(area, setLastError) {
+  /**
+   * @template T
+   * @param {Promise<T>} promise
+   * @param {((value: T) => void) | undefined} cb
+   * @param {T} failureValue
+   */
+  function finish(promise, cb, failureValue) {
+    if (typeof cb === "function") {
+      promise
+        .then(
+          (value) => {
+            setLastError(null);
+            cb(value);
+          },
+          (error) => {
+            setLastError(error instanceof Error ? error : new Error(String(error)));
+            try {
+              cb(failureValue);
+            } finally {
+              setLastError(null);
+            }
+          },
+        )
+        .catch(reportStorageCallbackError);
+    }
+    return promise;
+  }
   return {
     get(keys, cb) {
-      const promise = Promise.resolve(area.getAll()).then(
-        (store) => filterStorageKeys(store, keys),
-        () => ({}),
+      return finish(
+        Promise.resolve()
+          .then(() => area.getAll())
+          .then((store) => filterStorageKeys(store, keys)),
+        cb,
+        {},
       );
-      if (typeof cb === "function") {
-        promise.then((res) => cb(res)).catch(reportStorageCallbackError);
-      }
-      return promise;
     },
     set(items, cb) {
-      const promise = Promise.resolve(area.set(items)).then(
-        () => undefined,
-        () => undefined,
+      return finish(
+        Promise.resolve().then(() => area.set(items)),
+        cb,
+        undefined,
       );
-      if (typeof cb === "function") {
-        promise.then(() => cb()).catch(reportStorageCallbackError);
-      }
-      return promise;
     },
     remove(keys, cb) {
       const list = Array.isArray(keys) ? keys : [keys];
-      const promise = Promise.resolve(area.remove(list)).then(
-        () => undefined,
-        () => undefined,
+      return finish(
+        Promise.resolve().then(() => area.remove(list)),
+        cb,
+        undefined,
       );
-      if (typeof cb === "function") {
-        promise.then(() => cb()).catch(reportStorageCallbackError);
-      }
-      return promise;
     },
     clear(cb) {
-      const promise = Promise.resolve(area.clear()).then(
-        () => undefined,
-        () => undefined,
+      return finish(
+        Promise.resolve().then(() => area.clear()),
+        cb,
+        undefined,
       );
-      if (typeof cb === "function") {
-        promise.then(() => cb()).catch(reportStorageCallbackError);
-      }
-      return promise;
     },
   };
 }
@@ -293,8 +311,12 @@ export function installChromeShim(host, context) {
       },
     },
     storage: {
-      local: createStorageArea(host.storageLocal),
-      session: createStorageArea(host.storageSession),
+      local: createStorageArea(host.storageLocal, (error) => {
+        lastError = error;
+      }),
+      session: createStorageArea(host.storageSession, (error) => {
+        lastError = error;
+      }),
     },
     permissions: {
       /** @param {((perms: {permissions: string[], origins: string[]}) => void) | undefined} [cb] */

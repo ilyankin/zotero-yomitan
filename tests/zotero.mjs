@@ -627,6 +627,9 @@ async function launch(phase) {
       console.error("STDERR tail:\n" + stderrTail.join("\n"));
     }
     assert.equal(code, 0, `Zotero exited with code=${code} signal=${signal}`);
+    if (process.env.EXPECTED_ZOTERO_VERSION) {
+      assert.equal(result.version, process.env.EXPECTED_ZOTERO_VERSION, "Unexpected Zotero integration runtime");
+    }
     assert.ok(Number.isInteger(result.pid) && result.pid > 0, `Expected positive Zotero pid, got ${result.pid}`);
     if (process.platform === "darwin") {
       assert.equal(result.pid, proc.pid);
@@ -641,6 +644,20 @@ async function launch(phase) {
     console.error("Recent Zotero logs:\n" + logs.slice(-35).join("\n"));
     throw error;
   }
+}
+
+async function checkStorageRecovery() {
+  const file = join(profile, "yomitan-storage.json");
+  const backup = JSON.parse(await readFile(file + ".bak", "utf8"));
+  assert.equal(backup.testPersistence, "日本語");
+  // This profile belongs to the test harness. Simulate damage only while Zotero is stopped.
+  await writeFile(file, '{"incomplete":');
+  const result = await launch("recovery");
+  assert.equal(result.recovered, true);
+  assert.equal(await readFile(file + ".corrupt", "utf8"), '{"incomplete":');
+  const restored = JSON.parse(await readFile(file, "utf8"));
+  assert.equal(restored.testPersistence, "日本語");
+  assert.equal(restored.afterRecovery, true);
 }
 
 let testPassed = false;
@@ -681,6 +698,7 @@ try {
     assert.equal(second.persistedSettings, true);
     assert.equal(second.persistedDictionaryCount, 1);
     assert.equal(second.persistedLookupTerm, "打ち込む");
+    await checkStorageRecovery();
     testPassed = true;
     console.log("STORAGE CHECKS PASSED");
   } else if (onlyScope === "anki") {
@@ -967,6 +985,7 @@ try {
     assert.notEqual(first.pid, second.pid);
     assert.equal(second.persistedSettings, true);
     assert.equal(second.lifecycle, true);
+    if (parseInt(second.version, 10) >= 11) assert.equal(second.secondWindowLookup, true);
     assert.deepEqual(second.reloadedTitles, ["Test Dictionary"]);
     await verifyParity(JSON.parse(await readFile(join(profile, "translator.json"), "utf8")));
     console.log("Translator corpus (ms)", second.translatorMs, "warm p95 (ms)", second.warmLookupP95Ms);
@@ -974,6 +993,7 @@ try {
     assert(second.translatorMs > 0 && second.translatorMs < 5000, "Upstream translator corpus exceeded 5s");
     assert.equal(second.persistedDictionaryCount, 1);
     assert.equal(second.persistedLookupTerm, "打ち込む");
+    await checkStorageRecovery();
 
     await mkdir("dist", {recursive: true});
     if (existsSync(join(profile, "settings.png"))) {

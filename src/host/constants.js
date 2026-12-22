@@ -49,4 +49,15 @@ export const L10N_FALLBACKS = {
   "yomitan-diag-copy-success": "Diagnostics report copied to clipboard.",
   "yomitan-diag-copy-failed": "Failed to copy diagnostics report.",
   "yomitan-diag-save-success": "Diagnostics report saved to file.",
+  "yomitan-storage-read-failed":
+    "Settings could not be read. Existing files have been preserved. Check access permissions and try again.",
+  "yomitan-storage-write-failed":
+    "Settings could not be saved. Your changes were not saved. Check disk space and access permissions, then try again.",
+  "yomitan-storage-recovered": "Settings were recovered from the backup. Recent changes may be missing.",
+  "yomitan-hint-no-dictionaries":
+    "No dictionaries are enabled for this profile. Import or enable a dictionary to look up words.",
+  "yomitan-hint-pdf-no-text":
+    "This PDF page has no selectable text. Run OCR on the PDF, then reopen it to look up words.",
+  "yomitan-hint-open-dictionaries": "Open Dictionaries",
+  "yomitan-hint-dismiss": "Dismiss",
 };

@@ -46,13 +46,15 @@ The default local AnkiConnect endpoint is `http://127.0.0.1:8765`. Your chosen f
 
 ## Compatibility
 
-The [manifest](addon/manifest.json) targets Zotero 7–10. Confirmed integration-test environments are Linux with Zotero **7.0.32, 8.0.4, 9.0.6 and 10.0.11**, and macOS with Zotero **10.0.11**. These checks use synthetic reader documents. Windows testing is unconfirmed. Zotero 11 support is not claimed.
+The [manifest](addon/manifest.json) targets Zotero 7–11. The [Linux test matrix](.github/workflows/verify.yml) covers **7.0.32, 8.0.4, 9.0.6, 10.0.11 and 11.0** with synthetic reader documents. Zotero 11 also has a lookup test in a second main window. Windows testing is still pending.
 
 ## Limitations and troubleshooting
 
-Scanned PDFs without a text layer need OCR before word lookup works. Dictionary content and available languages depend on the dictionaries you import. Browser-extension-only features are hidden in the port's settings.
+If no dictionaries are enabled, choose **Open Dictionaries** in the lookup hint. On a PDF page with no selectable text, run OCR on the document and reopen it. The popup uses bundled Noto Sans JP as a fallback for missing Japanese glyphs. Dictionary content and available languages depend on the dictionaries you import. Browser-extension-only features are hidden in the port's settings.
 
 If lookup fails, check the document text layer, active profile and enabled dictionaries first. Open **Help → Yomitan — Diagnostics…** for environment, storage, reader and integration checks. Copy or save the report, review it, and attach it to a [bug report](https://github.com/ilyankin/zotero-yomitan/issues) with reproduction steps. Detailed errors and logs are excluded by default. Review the report before sharing any optional details. Reports are not submitted automatically. Developer check commands are in [DEVELOPMENT.md](DEVELOPMENT.md).
+
+If Zotero reports that settings were restored from a backup, check your active profile and Anki settings. The most recent edits may be missing. If saving fails, check disk space and profile permissions before retrying.
 
 Read [PRIVACY.md](PRIVACY.md) for data storage and network access, [SECURITY.md](SECURITY.md) for security reporting, and [CHANGELOG.md](CHANGELOG.md) for development changes.
 

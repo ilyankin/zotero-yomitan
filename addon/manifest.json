@@ -15,7 +15,7 @@
       "id": "yomitan@ilyankin.github.io",
       "update_url": "https://raw.githubusercontent.com/ilyankin/zotero-yomitan/main/updates.json",
       "strict_min_version": "7.0",
-      "strict_max_version": "10.*"
+      "strict_max_version": "11.*"
     }
   }
 }

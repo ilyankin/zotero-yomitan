@@ -125,6 +125,7 @@ declare module "yomitan/js/display/display.js" {
       hotkeyHandler: HotkeyHandler,
     );
     prepare(): Promise<void>;
+    setFontOptions(fontFamily: string, fontSize: number, lineHeight: string): void;
     initializeState(): void;
     updateOptions(): Promise<void>;
     getOptions(): YomitanProfileOptions | null;
@@ -250,7 +251,11 @@ declare module "yomitan/js/language/text-scanner.js" {
     _scanTimerClear?(): void;
     on(eventName: "searchSuccess", callback: (event: TextScannerSearchSuccessEvent) => void): void;
     on(eventName: "searchError", callback: (event: TextScannerSearchErrorEvent) => void): void;
-    on(eventName: "searchEmpty" | "clear", callback: () => void): void;
+    on(
+      eventName: "searchEmpty",
+      callback: (event: {inputInfo: {modifiers: string[]; modifierKeys: string[]; pointerType: string}}) => void,
+    ): void;
+    on(eventName: "clear", callback: () => void): void;
   }
 }
 

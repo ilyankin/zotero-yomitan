@@ -298,6 +298,9 @@ async function attachReaderWindow(bridge) {
       } catch {}
       const fallbackCtx = getReaderContext().optionsContext;
       const effectiveCtx = ctx || fallbackCtx;
+      if (dictionaryEntries.length === 0) {
+        void host.checkLookupHint(activeHostWindow, effectiveCtx, reader);
+      }
       const effectivePageTheme =
         pageTheme === "dark" || pageTheme === "light"
           ? pageTheme
@@ -325,7 +328,16 @@ async function attachReaderWindow(bridge) {
     },
   );
 
-  textScanner.on("searchEmpty", () => {
+  textScanner.on("searchEmpty", ({inputInfo}) => {
+    const optionsContext = {
+      ...getReaderContext().optionsContext,
+      modifiers: inputInfo?.modifiers || [],
+      modifierKeys: inputInfo?.modifierKeys || [],
+      pointerType: inputInfo?.pointerType,
+    };
+    void host.checkLookupHint(resolveHostWindow(), optionsContext, reader, {
+      checkPdf: pointerOnPdfPage,
+    });
     debugState.events.push({event: "searchEmpty"});
     if (currentOptions?.scanning?.autoHideResults) {
       cancelAutoHideTimer();
@@ -389,6 +401,13 @@ async function attachReaderWindow(bridge) {
     }
   }
 
+  let pointerOnPdfPage = false;
+  /** @param {PointerEvent} event */
+  function onPointerMove(event) {
+    pointerOnPdfPage =
+      readerType === "pdf" && event.target instanceof Element && Boolean(event.target.closest(".page"));
+  }
+
   function lookupCurrentSelection() {
     const selection = window.getSelection();
     if (!selection) return false;
@@ -444,7 +463,7 @@ async function attachReaderWindow(bridge) {
       (event.altKey && !event.ctrlKey && !event.metaKey && event.code === "KeyY") ||
       ((event.ctrlKey || event.metaKey) && event.shiftKey && event.code === "KeyY")
     ) {
-      if (lookupCurrentSelection()) {
+      if (lookupCurrentSelection() || (readerType === "pdf" && host.lookupSelectionInWindow(resolveHostWindow()))) {
         event.preventDefault();
         event.stopPropagation();
       }
@@ -455,12 +474,14 @@ async function attachReaderWindow(bridge) {
     highlight.clear();
   }
 
+  window.addEventListener("pointermove", onPointerMove, true);
   window.addEventListener("pointerdown", onPointerDown, true);
   window.addEventListener("keydown", onKeyDown, true);
   window.addEventListener("scroll", onScroll, true);
 
   function cleanup() {
     window.removeEventListener("unload", cleanup);
+    window.removeEventListener("pointermove", onPointerMove, true);
     cancelAutoHideTimer();
     textScanner.setEnabled(false);
     highlight.destroy();
