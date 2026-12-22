@@ -259,10 +259,33 @@ export function collectPageSelectors(page, html, css, modals, displayTemplates =
       }
     }
 
+    if (page === "diagnostics") {
+      for (const selector of [
+        "#diag-summary",
+        "#diag-env",
+        "#diag-backend",
+        "#diag-dicts",
+        "#diag-readers",
+        "#diag-anki",
+        "#diag-apis",
+        "#diag-markdown",
+        "#diag-refresh-btn",
+        "#diag-copy-btn",
+        "#diag-settings-btn",
+      ]) {
+        record(selector, doc.querySelectorAll(selector).length, {
+          exact: 1,
+          consumer: "src/diagnostics.js",
+          target: "addon/diagnostics.html",
+        });
+      }
+    }
+
     for (const selector of extractCssSelectors(css)) {
       record(selector, doc.querySelectorAll(selector).length, {
         min: 1,
         consumer: `addon/zotero-${page}.css`,
+        target: page === "diagnostics" ? "addon/diagnostics.html" : upstream,
       });
     }
   } finally {
@@ -283,7 +306,7 @@ export function checkPage(page, html, css, modals) {
 export function verifySelectors(files, {verbose = false} = {}) {
   /** @type {SelectorCheckResult[]} */
   const checks = [];
-  for (const page of ["settings", "popup"]) {
+  for (const page of ["settings", "popup", "diagnostics"]) {
     const css = files.get(`zotero-${page}.css`)?.toString();
     assert(css !== undefined, "Missing styles for " + page);
     checks.push(
@@ -311,6 +334,7 @@ export function verifySelectors(files, {verbose = false} = {}) {
         "yomitan-prefs-status",
         "yomitan-prefs-open-settings-btn",
         "yomitan-prefs-open-dicts-btn",
+        "yomitan-prefs-open-diagnostics-btn",
         "yomitan-prefs-open-legal-btn",
       ]) {
         const count = prefsDoc.querySelectorAll(`#${id}`).length;
@@ -339,7 +363,8 @@ export function verifySelectors(files, {verbose = false} = {}) {
 /** @param {Map<string,Buffer>} files */
 export async function verifyCss(files) {
   await verifyInlineStyles();
-  for (const page of ["settings", "popup"]) assert(files.has("zotero-" + page + ".css"), "Missing styles for " + page);
+  for (const page of ["settings", "popup", "diagnostics"])
+    assert(files.has("zotero-" + page + ".css"), "Missing styles for " + page);
   let count = 0;
   for (const [name, bytes] of files) {
     if (!name.endsWith(".css")) continue;
@@ -377,7 +402,7 @@ export async function verifyAccessibility(files) {
       "no-implicit-close": "error",
     },
   });
-  for (const page of ["settings", "popup", "background", "template-renderer"]) {
+  for (const page of ["settings", "popup", "background", "diagnostics", "template-renderer"]) {
     const html = files.get(page + ".html")?.toString() ?? "";
     const report = await validate.validateString(html);
     assert(

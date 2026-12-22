@@ -1,3 +1,4 @@
+import {sanitizeAnkiServerUrl} from "../core/diagnostics.js";
 import {
   DEFAULT_HOMEPAGE_URL,
   buildAppUserAgent,
@@ -9,6 +10,7 @@ import {
   buildReaderMetadata,
   collectAllSubWindows,
   findActiveReaderInWindow,
+  getOpenReaders,
   getReaderRootWindow,
 } from "../reader/reader-adapter.js";
 import {
@@ -20,6 +22,7 @@ import {
 import {
   BG_FRAME_ID,
   CHROME_BASE,
+  DIAGNOSTICS_TAB_ID,
   FTL_FILE,
   L10N_FALLBACKS,
   LEGAL_TAB_ID,
@@ -50,6 +53,7 @@ export class YomitanHost {
     this.uiLocale = (typeof Zotero !== "undefined" && Zotero.locale) || "en-US";
     /** @type {string | null} */
     this.prefPaneID = null;
+    this.menuMode = "XUL fallback";
     /** @type {string | undefined} */
     this._clipboardTextOverride = undefined;
 
@@ -475,11 +479,186 @@ export class YomitanHost {
     mainWindow.openDialog?.(url, "yomitan-legal", "chrome,resizable=yes,centerscreen,width=820,height=640");
   }
 
+  openDiagnostics() {
+    const mainWindow = Zotero.getMainWindow();
+    if (!mainWindow) return;
+    const url = CHROME_BASE + "diagnostics.html";
+    const tabs = mainWindow.Zotero_Tabs;
+
+    if (tabs && typeof tabs.add === "function") {
+      const existing = tabs._tabs?.find?.((t) => t.id === DIAGNOSTICS_TAB_ID);
+      if (existing) {
+        tabs.select(DIAGNOSTICS_TAB_ID);
+        return;
+      }
+      const added = tabs.add({
+        id: DIAGNOSTICS_TAB_ID,
+        type: "yomitan-diagnostics",
+        title: this.l10n("yomitan-tab-diagnostics"),
+        data: {},
+        select: true,
+      });
+      const container = added?.container;
+      if (container) {
+        const frame = mainWindow.document.createXULElement("iframe");
+        frame.id = "yomitan-diagnostics-iframe";
+        frame.setAttribute("flex", "1");
+        frame.style.cssText = "width:100%;height:100%;border:none;display:block;";
+        frame.setAttribute("src", url);
+        container.replaceChildren(frame);
+        return;
+      }
+    }
+    mainWindow.openDialog?.(url, "yomitan-diagnostics", "chrome,resizable=yes,centerscreen,width=860,height=680");
+  }
+
+  /** @param {string} text */
+  copyTextToClipboard(text) {
+    try {
+      const helper = Components.classes["@mozilla.org/widget/clipboardhelper;1"].getService(
+        Components.interfaces.nsIClipboardHelper,
+      );
+      helper.copyString(String(text ?? ""));
+      return true;
+    } catch (error) {
+      Zotero.logError(error);
+      return false;
+    }
+  }
+
+  /** @returns {Promise<import("../../types/runtime.js").DiagnosticsReport>} */
+  async collectDiagnostics() {
+    let backend = this._backend;
+    if (!backend) {
+      try {
+        backend = await this.waitForBackendReady();
+      } catch {}
+    }
+
+    const profileOpts = this.getProfileOptionsSync("reader");
+    const enabled = profileOpts?.general?.enable !== false;
+    const language = String(profileOpts?.general?.language || "ja");
+
+    const storagePath = this._storage.getPath();
+    let storageExists = false;
+    if (storagePath && typeof IOUtils !== "undefined") {
+      try {
+        storageExists = await IOUtils.exists(storagePath);
+      } catch {}
+    }
+    let storageKeyCount = 0;
+    try {
+      storageKeyCount = Object.keys(await this.storageLocal.getAll()).length;
+    } catch {}
+
+    const enabledDictMap = new Map();
+    for (const entry of profileOpts?.dictionaries || []) {
+      if (entry?.name) enabledDictMap.set(String(entry.name), entry.enabled !== false);
+    }
+
+    /** @type {import("../../types/runtime.js").DiagnosticsDictionaryInfo[]} */
+    const dictionaries = [];
+    try {
+      const rawDicts = (await backend?._dictionaryDatabase?.getDictionaryInfo?.()) || [];
+      for (const d of rawDicts) {
+        const title = String(d.title || "");
+        dictionaries.push({
+          title,
+          revision: String(d.revision || ""),
+          enabled: enabledDictMap.has(title) ? Boolean(enabledDictMap.get(title)) : true,
+        });
+      }
+    } catch {}
+
+    /** @type {import("../../types/runtime.js").DiagnosticsReaderInfo[]} */
+    const readers = [];
+    for (const reader of getOpenReaders()) {
+      if (isDeadObject(reader)) continue;
+      const rootWin = getReaderRootWindow(reader);
+      const subWins = rootWin ? collectAllSubWindows(rootWin) : [];
+      let attachedHandles = 0;
+      for (const sw of subWins) {
+        if (this.getReaderHandle(sw)) attachedHandles++;
+      }
+      readers.push({
+        type: String(reader.type || "reader"),
+        subWindows: subWins.length,
+        attachedHandles,
+      });
+    }
+
+    const ankiEnabled = Boolean(profileOpts?.anki?.enable);
+    const ankiServer = sanitizeAnkiServerUrl(profileOpts?.anki?.server || backend?._anki?.server || "");
+    /** @type {import("../../types/runtime.js").DiagnosticsAnkiStatus} */
+    let anki = {enabled: false, status: "disabled", server: ankiServer, version: null, error: null};
+    if (ankiEnabled) {
+      try {
+        const version = await backend?._anki?.getVersion?.();
+        anki = {
+          enabled: true,
+          status: "ok",
+          server: ankiServer,
+          version: typeof version === "number" ? version : null,
+          error: null,
+        };
+      } catch (error) {
+        anki = {
+          enabled: true,
+          status: "error",
+          server: ankiServer,
+          version: null,
+          error: String(error instanceof Error ? error.message : error),
+        };
+      }
+    }
+
+    /** @type {import("../../types/runtime.js").DiagnosticsApiCheck[]} */
+    const apis = [
+      {
+        name: "Zotero.Reader.registerEventListener",
+        available: typeof Zotero.Reader?.registerEventListener === "function",
+      },
+      {name: "Zotero.Reader.getByTabID", available: typeof Zotero.Reader?.getByTabID === "function"},
+      {name: "Zotero.HTTP.request", available: typeof Zotero.HTTP?.request === "function"},
+      {name: "Zotero.Notifier.registerObserver", available: typeof Zotero.Notifier?.registerObserver === "function"},
+      {name: "Zotero.PreferencePanes.register", available: typeof Zotero.PreferencePanes?.register === "function"},
+      {name: "Zotero.MenuManager.registerMenu", available: typeof Zotero.MenuManager?.registerMenu === "function"},
+      {name: "Zotero.Items.get", available: typeof Zotero.Items?.get === "function"},
+      {name: "Zotero.getMainWindows", available: typeof Zotero.getMainWindows === "function"},
+    ];
+
+    return {
+      generatedAt: new Date().toISOString(),
+      environment: {
+        pluginId: this.pluginId,
+        pluginVersion: this.pluginVersion,
+        zoteroVersion: typeof Zotero !== "undefined" ? String(Zotero.version || "") : "",
+        platform: this.platformInfo,
+        uiLocale: this.uiLocale,
+        menuMode: this.menuMode,
+        enabled,
+        language,
+      },
+      backend: {
+        ready: this._backendReady,
+        storageConfigured: Boolean(storagePath),
+        storageExists,
+        storageKeyCount,
+        activeContexts: this._contexts.size,
+        openPopups: this._popupManager._popupWindows.size,
+      },
+      dictionaries,
+      readers,
+      anki,
+      apis,
+    };
+  }
+
   closePluginTabs() {
     for (const win of Zotero.getMainWindows?.() || []) {
       const tabs = win.Zotero_Tabs;
       if (!tabs || typeof tabs.close !== "function") continue;
-      for (const tabId of [SETTINGS_TAB_ID, LEGAL_TAB_ID]) {
+      for (const tabId of [SETTINGS_TAB_ID, LEGAL_TAB_ID, DIAGNOSTICS_TAB_ID]) {
         if (tabs._tabs?.some?.((t) => t.id === tabId)) {
           try {
             tabs.close(tabId);

@@ -770,13 +770,13 @@ async function cyclePlugin(win) {
   await waitFor(() => !Zotero.Yomitan, 5000, 50, "plugin shutdown");
   // Zotero removes closed tab containers on a later event loop turn.
   await waitFor(
-    () => !win.document.querySelector("#yomitan-settings-iframe, #yomitan-legal-iframe"),
+    () => !win.document.querySelector("#yomitan-settings-iframe, #yomitan-legal-iframe, #yomitan-diagnostics-iframe"),
     5000,
     50,
     "plugin tabs removed",
   );
   const stale = win.document.querySelector(
-    "#yomitan-background-frame, #yomitan-popup-panel, #yomitan-settings-iframe, #yomitan-legal-iframe, #yomitan-settings-menu, #yomitan-lookup-menu",
+    "#yomitan-background-frame, #yomitan-popup-panel, #yomitan-settings-iframe, #yomitan-legal-iframe, #yomitan-diagnostics-iframe, #yomitan-settings-menu, #yomitan-lookup-menu, #yomitan-diagnostics-menu",
   );
   if (stale || win.__yomitanOnTabSelect || win.__yomitanOnDeactivate || contexts.size || records.size || popups.size) {
     throw new Error("Leaked plugin state on disable: " + (stale?.id || "listeners or contexts"));
@@ -1282,6 +1282,31 @@ async function exercise() {
     typeof screenshotDataUrl === "string" &&
     screenshotDataUrl.startsWith("data:image/png;base64,") &&
     screenshotDataUrl.length > 200;
+
+  // Verify Yomitan Diagnostics tab loads, reports dictionaries/readers/APIs, and never leaks Anki API keys.
+  Zotero.Yomitan.openDiagnostics();
+  const diagWin = await waitFor(
+    () => {
+      const frame = doc.getElementById("yomitan-diagnostics-iframe");
+      const fw = frame?.contentWindow;
+      if (fw?.document?.documentElement?.dataset?.error) {
+        throw new Error("Diagnostics error: " + fw.document.documentElement.dataset.error);
+      }
+      return fw?.document?.documentElement?.dataset?.loaded === "true" ? fw : null;
+    },
+    15000,
+    80,
+    "Yomitan diagnostics tab load",
+  );
+  const diagnosticsMarkdown = diagWin.__yomitanDiagnostics.getMarkdown();
+  const diagnosticsReport = diagWin.__yomitanDiagnostics.getLastReport();
+  const diagnosticsLoaded = Boolean(
+    diagnosticsReport?.backend?.ready &&
+    diagnosticsReport.dictionaries.some((d) => d.title === "Test Dictionary") &&
+    diagnosticsReport.readers.length > 0 &&
+    diagnosticsMarkdown.includes("Yomitan for Zotero — Diagnostics Report") &&
+    !diagnosticsMarkdown.includes("secret-test-key"),
+  );
   const contextMenuEnabledDefault = Zotero.Yomitan.isContextMenuEnabled("pdf");
   const shimManifestVersion = settingsWin.chrome.runtime.getManifest().version;
   const shimPlatformInfo = await new Promise((resolve) => {
@@ -1522,6 +1547,7 @@ async function exercise() {
     templateRendererReady,
     leakedBrowserControls,
     legalLoaded: Boolean(legalLoaded),
+    diagnosticsLoaded,
     screenshotCaptured,
     contextMenuEnabledDefault,
     ...epubRes,

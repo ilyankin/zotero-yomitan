@@ -901,6 +901,7 @@ try {
     assert.equal(first.templateRendererReady, true);
     assert.deepEqual(first.leakedBrowserControls, [], "Expected all browser-only settings controls to be hidden");
     assert.equal(first.legalLoaded, true);
+    assert.equal(first.diagnosticsLoaded, true, "Expected Diagnostics tab to render sanitized report");
     assert.equal(first.screenshotCaptured, true);
     assert.equal(first.contextMenuEnabledDefault, true);
     assert.equal(first.popupVisibleWhileOpen, true);

@@ -151,10 +151,10 @@ export function verifyResources(files) {
       if ("childNodes" in node) node.childNodes.forEach(visit);
     }
     visit(parseHtml(bytes.toString()));
-    if (["popup", "settings", "background", "template-renderer"].includes(page)) {
+    if (["popup", "settings", "background", "diagnostics", "template-renderer"].includes(page)) {
       assert.deepEqual(scripts, [page + ".js"], file + ": expected a single " + page + ".js");
     }
-    if (["popup", "settings"].includes(page)) {
+    if (["popup", "settings", "diagnostics"].includes(page)) {
       const css = "zotero-" + page + ".css";
       assert.equal(styles.filter((path) => path === css).length, 1, file + ": expected a single " + css);
     }

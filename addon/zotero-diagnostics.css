@@ -1,0 +1,136 @@
+/* Diagnostics tab styles compatible with Gecko 115+ (Zotero 7-10) in light and dark mode. */
+:root {
+  color-scheme: light dark;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  background: canvas;
+  color: canvastext;
+}
+
+.diag-page {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 24px 28px 40px;
+  box-sizing: border-box;
+}
+
+.diag-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.diag-header h1 {
+  margin: 0 0 4px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.diag-subtitle {
+  margin: 0;
+  opacity: 0.78;
+  font-size: 13px;
+}
+
+.diag-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.diag-btn {
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, canvastext 25%, transparent);
+  background: transparent;
+  color: canvastext;
+  font: inherit;
+  cursor: pointer;
+}
+
+.diag-btn-primary {
+  border-color: accentcolor;
+  background: accentcolor;
+  color: accentcolortext;
+  font-weight: 600;
+}
+
+.diag-status {
+  min-height: 20px;
+  margin: 0 0 12px;
+  font-size: 13px;
+  opacity: 0.85;
+}
+
+.diag-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.diag-card {
+  border: 1px solid color-mix(in srgb, canvastext 18%, transparent);
+  border-radius: 8px;
+  padding: 14px 16px;
+  box-sizing: border-box;
+}
+
+.diag-card h2 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.diag-list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0;
+}
+
+.diag-list dt {
+  opacity: 0.75;
+  font-weight: 500;
+}
+
+.diag-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.diag-items {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.diag-items li {
+  margin-bottom: 4px;
+}
+
+.diag-report-card {
+  margin-top: 8px;
+}
+
+.diag-markdown {
+  margin: 0;
+  padding: 12px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, canvastext 15%, transparent);
+  font-family: SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-x: auto;
+}

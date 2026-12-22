@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Yomitan for Zotero — Diagnostics</title>
+    <link rel="stylesheet" href="zotero-diagnostics.css" />
+    <script src="diagnostics.js" defer></script>
+  </head>
+  <body>
+    <main class="diag-page">
+      <header class="diag-header">
+        <div>
+          <h1 id="diag-title">Yomitan for Zotero — Diagnostics</h1>
+          <p id="diag-subtitle" class="diag-subtitle">
+            Sanitized health check for bug reports. API keys, local profile paths, and document titles are excluded.
+          </p>
+        </div>
+        <div class="diag-actions">
+          <button id="diag-refresh-btn" type="button" class="diag-btn">Refresh</button>
+          <button id="diag-copy-btn" type="button" class="diag-btn diag-btn-primary">Copy Markdown Report</button>
+          <button id="diag-settings-btn" type="button" class="diag-btn">Open Settings</button>
+        </div>
+      </header>
+
+      <p id="diag-copy-status" class="diag-status" aria-live="polite"></p>
+
+      <section id="diag-summary" class="diag-grid" aria-label="Diagnostics summary">
+        <article class="diag-card">
+          <h2>Environment</h2>
+          <dl id="diag-env" class="diag-list">
+            <dt>Status</dt>
+            <dd>Loading…</dd>
+          </dl>
+        </article>
+        <article class="diag-card">
+          <h2>Backend &amp; Storage</h2>
+          <dl id="diag-backend" class="diag-list">
+            <dt>Status</dt>
+            <dd>Loading…</dd>
+          </dl>
+        </article>
+        <article class="diag-card">
+          <h2>Dictionaries</h2>
+          <ul id="diag-dicts" class="diag-items">
+            <li>Loading…</li>
+          </ul>
+        </article>
+        <article class="diag-card">
+          <h2>Open Readers</h2>
+          <ul id="diag-readers" class="diag-items">
+            <li>Loading…</li>
+          </ul>
+        </article>
+        <article class="diag-card">
+          <h2>AnkiConnect</h2>
+          <dl id="diag-anki" class="diag-list">
+            <dt>Status</dt>
+            <dd>Loading…</dd>
+          </dl>
+        </article>
+        <article class="diag-card">
+          <h2>Zotero API Self-Check</h2>
+          <ul id="diag-apis" class="diag-items">
+            <li>Loading…</li>
+          </ul>
+        </article>
+      </section>
+
+      <section class="diag-card diag-report-card">
+        <h2>Markdown Report</h2>
+        <pre id="diag-markdown" class="diag-markdown">Collecting diagnostics…</pre>
+      </section>
+    </main>
+  </body>
+</html>

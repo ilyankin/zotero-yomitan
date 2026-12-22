@@ -5,6 +5,7 @@ import {
   CHROME_PACKAGE,
   FTL_FILE,
   L10N_FALLBACKS,
+  MENU_DIAGNOSTICS_ID,
   MENU_LOOKUP_ID,
   MENU_SETTINGS_ID,
   PLUGIN_ID,
@@ -191,11 +192,17 @@ function registerToolsMenu() {
             }
           },
         },
+        {
+          menuType: "menuitem",
+          l10nID: "yomitan-menu-diagnostics",
+          onCommand: () => host?.openDiagnostics(),
+        },
       ],
     });
     if (id) {
       registeredMenuIDs.push(id);
       useMenuManager = true;
+      if (host) host.menuMode = "MenuManager";
     }
   } catch (error) {
     Zotero.logError(error);
@@ -314,6 +321,16 @@ export function onMainWindowLoad({window}) {
         }
       });
       menu.append(lookupItem);
+
+      const diagItem = doc.createXULElement("menuitem");
+      diagItem.id = MENU_DIAGNOSTICS_ID;
+      diagItem.setAttribute("data-l10n-id", "yomitan-menu-diagnostics");
+      diagItem.setAttribute(
+        "label",
+        host?.l10n("yomitan-menu-diagnostics") || L10N_FALLBACKS["yomitan-menu-diagnostics"],
+      );
+      diagItem.addEventListener("command", () => host?.openDiagnostics());
+      menu.append(diagItem);
     }
   }
 
@@ -340,7 +357,7 @@ export function onMainWindowUnload({window}) {
   if (!window || isDeadObject(window)) return;
   const doc = window.document;
   host?.onHostWindowUnload(window);
-  for (const id of [MENU_SETTINGS_ID, MENU_LOOKUP_ID, POPUP_PANEL_ID, BG_FRAME_ID]) {
+  for (const id of [MENU_SETTINGS_ID, MENU_LOOKUP_ID, MENU_DIAGNOSTICS_ID, POPUP_PANEL_ID, BG_FRAME_ID]) {
     doc?.getElementById?.(id)?.remove();
   }
   doc?.querySelector?.(`link[href="${FTL_FILE}"]`)?.remove();

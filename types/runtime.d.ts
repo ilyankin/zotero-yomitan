@@ -223,6 +223,11 @@ export interface YomitanBackendLike {
     close?(): Promise<void> | void;
     getDictionaryInfo?(): Promise<Array<Record<string, unknown>>>;
   };
+  _anki?: {
+    enabled?: boolean;
+    server?: string;
+    getVersion?(): Promise<number>;
+  };
   _getProfileOptions?(context: OptionsContext, createCopy: boolean): YomitanProfileOptions | null;
 }
 
@@ -269,6 +274,65 @@ export interface YomitanProfileOptions {
     hidePopupOnCursorExitDelay?: number;
   };
   sentenceParsing?: Record<string, unknown>;
+  anki?: {
+    enable?: boolean;
+    server?: string;
+  };
+  dictionaries?: Array<{
+    name?: string;
+    enabled?: boolean;
+  }>;
+}
+
+export interface DiagnosticsDictionaryInfo {
+  title: string;
+  revision: string;
+  enabled: boolean;
+}
+
+export interface DiagnosticsReaderInfo {
+  type: string;
+  subWindows: number;
+  attachedHandles: number;
+}
+
+export interface DiagnosticsAnkiStatus {
+  enabled: boolean;
+  status: "disabled" | "ok" | "error";
+  server: string;
+  version: number | null;
+  error: string | null;
+}
+
+export interface DiagnosticsApiCheck {
+  name: string;
+  available: boolean;
+}
+
+export interface DiagnosticsReport {
+  generatedAt: string;
+  environment: {
+    pluginId: string;
+    pluginVersion: string;
+    zoteroVersion: string;
+    platform: PlatformInfo;
+    uiLocale: string;
+    menuMode: string;
+    enabled: boolean;
+    language: string;
+  };
+  backend: {
+    ready: boolean;
+    storageConfigured: boolean;
+    storageExists: boolean;
+    storageKeyCount: number;
+    activeContexts: number;
+    openPopups: number;
+  };
+  dictionaries: DiagnosticsDictionaryInfo[];
+  readers: DiagnosticsReaderInfo[];
+  anki: DiagnosticsAnkiStatus;
+  apis: DiagnosticsApiCheck[];
 }
 
 export interface ReaderAttachBridge {

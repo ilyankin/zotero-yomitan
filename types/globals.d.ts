@@ -29,6 +29,10 @@ declare global {
     readonly kGlobalClipboard: nsIClipboard_ClipboardType;
   }
 
+  interface nsIClipboardHelper {
+    copyString(aString: string): void;
+  }
+
   interface nsITransferable {
     init(aSource: nsILoadContext | null): void;
   }
@@ -80,6 +84,12 @@ declare global {
     __yomitanOpenMedia?: (blobUrl: string) => void;
     __yomitanSettings?: Record<string, unknown>;
     __yomitanSettingsReady?: Promise<void>;
+    __yomitanDiagnostics?: {
+      refresh(): Promise<import("./runtime.js").DiagnosticsReport>;
+      getLastReport(): import("./runtime.js").DiagnosticsReport | null;
+      getMarkdown(): string;
+    };
+    __yomitanDiagnosticsReady?: Promise<void>;
     __yomitanSaveBlob?: (blob: Blob, fileName: string) => Promise<boolean>;
     __yomitanTemplateRenderer?: unknown;
     __yomitanTemplateRendererReady?: Promise<unknown>;

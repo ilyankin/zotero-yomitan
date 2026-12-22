@@ -16,6 +16,7 @@ var YomitanPrefs = {
     const bindings = [
       ["yomitan-prefs-open-settings-btn", () => this.openSettings("")],
       ["yomitan-prefs-open-dicts-btn", () => this.openSettings("#dictionaries")],
+      ["yomitan-prefs-open-diagnostics-btn", () => this.openDiagnostics()],
       ["yomitan-prefs-open-legal-btn", () => this.openLegal()],
     ];
     for (const [id, handler] of bindings) {
@@ -48,6 +49,13 @@ var YomitanPrefs = {
 
   openSettings(hash = "") {
     Zotero.Yomitan?.openSettings?.(hash);
+    try {
+      window.close();
+    } catch {}
+  },
+
+  openDiagnostics() {
+    Zotero.Yomitan?.openDiagnostics?.();
     try {
       window.close();
     } catch {}
