@@ -17,7 +17,7 @@ const ANKI_TEMPLATE_DATA = {
       isPrimary: true,
       textProcessorRuleChainCandidates: [[]],
       inflectionRuleChainCandidates: [],
-      score: 1,
+      score: 10,
       frequencyOrder: 0,
       dictionaryIndex: 0,
       dictionaryAlias: "Test Dictionary",
@@ -27,6 +27,7 @@ const ANKI_TEMPLATE_DATA = {
       headwords: [
         {
           index: 0,
+          headwordIndex: 0,
           term: "内容",
           reading: "ないよう",
           sources: [
@@ -51,16 +52,128 @@ const ANKI_TEMPLATE_DATA = {
           dictionaryIndex: 0,
           dictionaryAlias: "Test Dictionary",
           id: 1,
-          score: 1,
+          score: 10,
           frequencyOrder: 0,
           sequences: [1],
           isPrimary: true,
           tags: [],
-          entries: ["contents; matter; substance"],
+          entries: [
+            "contents; matter; substance",
+            {
+              type: "structured-content",
+              content: [
+                "Reading: ",
+                {
+                  tag: "ruby",
+                  content: ["内", {tag: "rp", content: "("}, {tag: "rt", content: "ない"}, {tag: "rp", content: ")"}],
+                },
+                {
+                  tag: "ruby",
+                  content: ["容", {tag: "rp", content: "("}, {tag: "rt", content: "よう"}, {tag: "rp", content: ")"}],
+                },
+              ],
+            },
+            {
+              type: "structured-content",
+              content: [
+                {
+                  tag: "div",
+                  style: {fontWeight: "bold", fontStyle: "italic", textDecorationLine: ["underline", "overline"]},
+                  data: {category: "grammar"},
+                  content: "Styled glossary note",
+                },
+                {
+                  tag: "ul",
+                  content: [
+                    {tag: "li", content: "First point"},
+                    {tag: "li", content: "Second point"},
+                  ],
+                },
+                {
+                  tag: "table",
+                  content: [
+                    {
+                      tag: "thead",
+                      content: [
+                        {
+                          tag: "tr",
+                          content: [
+                            {tag: "th", content: "Form"},
+                            {tag: "th", content: "Note"},
+                          ],
+                        },
+                      ],
+                    },
+                    {
+                      tag: "tbody",
+                      content: [
+                        {
+                          tag: "tr",
+                          content: [
+                            {tag: "td", content: "内容", style: {textAlign: "center"}},
+                            {tag: "td", content: "Noun", colSpan: 1},
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
         },
       ],
-      pronunciations: [],
-      frequencies: [],
+      pronunciations: [
+        {
+          index: 0,
+          headwordIndex: 0,
+          dictionary: "Test Dictionary",
+          dictionaryIndex: 0,
+          dictionaryAlias: "Test Dictionary",
+          pronunciations: [
+            {
+              type: "pitch-accent",
+              positions: 0,
+              nasalPositions: [],
+              devoicePositions: [],
+              tags: [],
+            },
+            {
+              type: "pitch-accent",
+              positions: 3,
+              nasalPositions: [3],
+              devoicePositions: [2],
+              tags: [],
+            },
+          ],
+        },
+      ],
+      frequencies: [
+        {
+          index: 0,
+          headwordIndex: 0,
+          dictionary: "Test Dictionary",
+          frequencyMode: null,
+          dictionaryIndex: 0,
+          dictionaryAlias: "Test Dictionary",
+          hasReading: false,
+          frequency: 42,
+          displayValue: null,
+          displayValueParsed: false,
+        },
+        {
+          index: 1,
+          headwordIndex: 0,
+          dictionary: "Test Dictionary",
+          frequencyMode: null,
+          dictionaryIndex: 0,
+          dictionaryAlias: "Test Dictionary",
+          hasReading: false,
+          frequency: 7,
+          displayValue: "seven",
+          displayValueParsed: false,
+        },
+      ],
     },
     resultOutputMode: "group",
     cardFormat: {
@@ -87,6 +200,28 @@ const ANKI_TEMPLATE_DATA = {
     dictionaryStylesMap: new Map(),
   },
 };
+
+const TEMPLATE_RESULT_GUARDS = new Map([
+  [
+    "default marker {glossary}",
+    (out) => /<table[\s>]/i.test(out) && /<ruby[\s>]/i.test(out) && /font-weight/i.test(out),
+  ],
+  ["default marker {glossary-no-dictionary}", (out) => /<table[\s>]/i.test(out) && /<ruby[\s>]/i.test(out)],
+  [
+    "default marker {pitch-accents}",
+    (out) => out.replace(/<[^>]+>/g, "").includes("ないよう") && out.includes("border-top-style:solid"),
+  ],
+  ["default marker {pitch-accent-graphs}", (out) => /<svg[\s>]/i.test(out)],
+  [
+    "default marker {pitch-accent-positions}",
+    (out) => {
+      const text = out.replace(/<[^>]+>/g, "");
+      return text.includes("[0]") && text.includes("[3]");
+    },
+  ],
+  ["default marker {pitch-accent-categories}", (out) => out.includes("heiban") && out.includes("nakadaka")],
+  ["default marker {frequencies}", (out) => out.includes("42") && out.includes("seven")],
+]);
 
 async function prepareTemplateCorpus() {
   const defaultTemplates = await readFile(`${extRoot}/data/templates/default-anki-field-templates.handlebars`, "utf8");
@@ -129,7 +264,14 @@ async function prepareTemplateCorpus() {
       "sentence",
       "document-title",
       "url",
+      "glossary",
       "glossary-brief",
+      "glossary-no-dictionary",
+      "pitch-accents",
+      "pitch-accent-graphs",
+      "pitch-accent-positions",
+      "pitch-accent-categories",
+      "frequencies",
     ].map((marker) => ({
       name: `default marker {${marker}}`,
       template: defaultTemplates,
@@ -179,6 +321,13 @@ export async function verifyTemplateParity(zoteroResults) {
       const expected = renderer.templateRenderer.render(item.template, renderData, "ankiNote").result;
       assert.equal(zoteroResults[i].name, item.name);
       assert.equal(zoteroResults[i].result, expected, `Upstream Anki template parity mismatch for ${item.name}`);
+      const guard = TEMPLATE_RESULT_GUARDS.get(item.name);
+      if (guard) {
+        assert(
+          guard(zoteroResults[i].result),
+          `Expected rich rendered output for ${item.name}: ${zoteroResults[i].result}`,
+        );
+      }
     }
   } finally {
     globalThis.fetch = prevFetch;
