@@ -292,6 +292,26 @@ async function testEpub(mainWin, doc) {
   };
 }
 
+function dumpPdfSubWindows(reader) {
+  const wins = Zotero.Yomitan._collectAllSubWindows(reader._iframeWindow);
+  return wins.map((w) => {
+    const spans = [...(w.document?.querySelectorAll?.(".textLayer span") || [])];
+    return {
+      href: String(w.location?.href || ""),
+      readyState: String(w.document?.readyState || ""),
+      hasHandle: Boolean(Zotero.Yomitan.getReaderHandle(w)),
+      attached: w.document?.documentElement?.dataset?.yomitanAttached || null,
+      pages: w.document?.querySelectorAll?.(".page")?.length || 0,
+      spans: spans.length,
+      sample: spans
+        .slice(0, 3)
+        .map((s) => s.textContent)
+        .join("|")
+        .slice(0, 80),
+    };
+  });
+}
+
 async function testPdf(mainWin, doc) {
   const reader = await openAttachmentReader(mainWin, FIXTURE_PDF);
 
@@ -319,24 +339,14 @@ async function testPdf(mainWin, doc) {
       "PDF textLayer with Yomitan scanner",
     );
   } catch (err) {
-    const wins = Zotero.Yomitan._collectAllSubWindows(reader._iframeWindow);
-    const info = wins.map((w) => {
-      const spans = [...(w.document?.querySelectorAll?.(".textLayer span") || [])];
-      return {
-        href: String(w.location?.href || ""),
-        readyState: String(w.document?.readyState || ""),
-        hasHandle: Boolean(Zotero.Yomitan.getReaderHandle(w)),
-        attached: w.document?.documentElement?.dataset?.yomitanAttached || null,
-        pages: w.document?.querySelectorAll?.(".page")?.length || 0,
-        spans: spans.length,
-        sample: spans
-          .slice(0, 3)
-          .map((s) => s.textContent)
-          .join("|")
-          .slice(0, 80),
-      };
-    });
-    throw new Error(err.message + " | subWindows=" + JSON.stringify(info), {cause: err});
+    throw new Error(
+      err.message +
+        " | subWindows=" +
+        JSON.stringify(dumpPdfSubWindows(reader)) +
+        " | errors=" +
+        JSON.stringify(Zotero.Yomitan._recentErrors?.slice(-5) || []),
+      {cause: err},
+    );
   }
 
   // 1. Shift + Hover over "English"
@@ -479,25 +489,37 @@ async function testVerticalEpub(mainWin, doc) {
 async function testPdfEdgeCases(mainWin, doc) {
   // 1. 90-degree rotated PDF
   const rotatedReader = await openAttachmentReader(mainWin, FIXTURE_ROTATED_PDF);
-  const rotTarget = await waitFor(
-    () => {
-      const wins = Zotero.Yomitan._collectAllSubWindows(rotatedReader._iframeWindow);
-      for (const w of wins) {
-        const handle = Zotero.Yomitan.getReaderHandle(w);
-        if (!handle) continue;
-        for (const span of w.document.querySelectorAll(".textLayer span")) {
-          if (span.textContent && span.textContent.includes("English")) {
-            const rect = span.getBoundingClientRect();
-            if (rect.width > 0 && rect.height > 0) return {win: w, span, handle};
+  let rotTarget;
+  try {
+    rotTarget = await waitFor(
+      () => {
+        const wins = Zotero.Yomitan._collectAllSubWindows(rotatedReader._iframeWindow);
+        for (const w of wins) {
+          const handle = Zotero.Yomitan.getReaderHandle(w);
+          if (!handle) continue;
+          for (const span of w.document.querySelectorAll(".textLayer span")) {
+            if (span.textContent && span.textContent.includes("English")) {
+              const rect = span.getBoundingClientRect();
+              if (rect.width > 0 && rect.height > 0) return {win: w, span, handle};
+            }
           }
         }
-      }
-      return null;
-    },
-    20000,
-    120,
-    "rotated PDF textLayer with Yomitan scanner",
-  );
+        return null;
+      },
+      20000,
+      120,
+      "rotated PDF textLayer with Yomitan scanner",
+    );
+  } catch (err) {
+    throw new Error(
+      err.message +
+        " | subWindows=" +
+        JSON.stringify(dumpPdfSubWindows(rotatedReader)) +
+        " | errors=" +
+        JSON.stringify(Zotero.Yomitan._recentErrors?.slice(-5) || []),
+      {cause: err},
+    );
+  }
   const rotNode = rotTarget.span.firstChild;
   const idx = rotNode.nodeValue.indexOf("English");
   const rRot = rotTarget.win.document.createRange();

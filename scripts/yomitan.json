@@ -8,6 +8,7 @@
     "ext/js/dictionary/dictionary-database.js": ["background.js", "dictionary-worker.js"],
     "ext/js/dictionary/dictionary-worker.js": ["settings.js"],
     "ext/js/display/display-content-manager.js": ["background.js", "popup.js", "template-renderer.js"],
+    "ext/js/display/display.js": ["popup.js"],
     "ext/js/display/structured-content-generator.js": ["background.js", "popup.js", "template-renderer.js"],
     "ext/js/dom/css-style-applier.js": ["background.js", "template-renderer.js"],
     "ext/js/media/audio-system.js": ["popup.js", "settings.js"],

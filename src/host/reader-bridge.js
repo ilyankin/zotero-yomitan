@@ -46,26 +46,18 @@ export class ReaderBridge {
 
   /** @param {import("../../types/runtime.js").ZoteroReaderLike | null | undefined} reader */
   attachToReader(reader) {
-    if (!reader || isDeadObject(reader) || this._attachedReaders.has(reader)) return;
+    if (!reader || isDeadObject(reader)) return;
+    const existing = this._attachedReaders.get(reader);
+    if (existing) {
+      if (!existing.disposed) this._attachReaderTargets(reader, existing);
+      return;
+    }
     /** @type {AttachedReaderRecord} */
     const record = {observers: [], cleanups: [], disposed: false};
     this._attachedReaders.set(reader, record);
     this._attachedReaderRecords.add(record);
 
-    const attachTargets = () => {
-      if (record.disposed || isDeadObject(reader)) return false;
-      const candidateWins = getReaderCandidateWindows(reader);
-      if (candidateWins.length === 0) return false;
-      const hostWindow = getReaderHostWindow(reader);
-      if (!isWindowAlive(hostWindow)) return false;
-      const readerType = reader.type || "reader";
-
-      for (const targetWin of candidateWins) {
-        this._attachToDocumentWindow(targetWin, hostWindow, reader, readerType, record);
-        this._watchNestedIframes(targetWin, hostWindow, reader, readerType, record);
-      }
-      return true;
-    };
+    const attachTargets = () => this._attachReaderTargets(reader, record);
 
     const attachedNow = attachTargets();
 
@@ -95,6 +87,25 @@ export class ReaderBridge {
         });
       }
     }
+  }
+
+  /**
+   * @param {import("../../types/runtime.js").ZoteroReaderLike} reader
+   * @param {AttachedReaderRecord} record
+   */
+  _attachReaderTargets(reader, record) {
+    if (record.disposed || isDeadObject(reader)) return false;
+    const candidateWins = getReaderCandidateWindows(reader);
+    if (candidateWins.length === 0) return false;
+    const hostWindow = getReaderHostWindow(reader);
+    if (!isWindowAlive(hostWindow)) return false;
+    const readerType = reader.type || "reader";
+
+    for (const targetWin of candidateWins) {
+      this._attachToDocumentWindow(targetWin, hostWindow, reader, readerType, record);
+      this._watchNestedIframes(targetWin, hostWindow, reader, readerType, record);
+    }
+    return true;
   }
 
   /**
@@ -277,10 +288,14 @@ export class ReaderBridge {
       inject();
     }
     const onLoad = () => inject();
+    targetWin.addEventListener("DOMContentLoaded", onLoad);
     targetWin.addEventListener("load", onLoad);
     record.cleanups.push(() => {
       try {
-        if (isWindowAlive(targetWin)) targetWin.removeEventListener("load", onLoad);
+        if (isWindowAlive(targetWin)) {
+          targetWin.removeEventListener("DOMContentLoaded", onLoad);
+          targetWin.removeEventListener("load", onLoad);
+        }
       } catch {}
     });
   }
@@ -406,8 +421,16 @@ export class ReaderBridge {
             if (el.shadowRoot && !observedRoots.has(el.shadowRoot)) {
               observeRoot(el.shadowRoot);
             }
-            if ((el.tagName === "IFRAME" || el.localName === "iframe") && !observedIframes.has(el)) {
-              hookIframe(el);
+            if (el.tagName === "IFRAME" || el.localName === "iframe") {
+              if (!observedIframes.has(el)) {
+                hookIframe(el);
+              } else {
+                const cw = /** @type {HTMLIFrameElement} */ (el).contentWindow;
+                if (isWindowAlive(cw)) {
+                  this._attachToDocumentWindow(cw, hostWindow, reader, readerType, record);
+                  this._watchNestedIframes(cw, hostWindow, reader, readerType, record);
+                }
+              }
             }
           }
         } catch (error) {

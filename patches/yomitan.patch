@@ -445,6 +445,34 @@ index 9283180a8d3843f8917696a576820e1f16ad7768..e9373ff8ac740e927c80e0071c733ca7
      }
  
      /**
+diff --git a/ext/js/display/display.js b/ext/js/display/display.js
+index b1c6db1aa7aa1de9f0a523cc44ba99fdb80569ee..dc7b2c4dbcbadabe4748ac33dc907a163170b36f 100644
+--- a/ext/js/display/display.js
++++ b/ext/js/display/display.js
+@@ -26,7 +26,7 @@ import {ExtensionError} from '../core/extension-error.js';
+ import {log} from '../core/log.js';
+ import {safePerformance} from '../core/safe-performance.js';
+ import {toError} from '../core/to-error.js';
+-import {addScopeToCss, clone, deepEqual, promiseTimeout} from '../core/utilities.js';
++import {addScopeToCss, addScopeToCssLegacy, clone, deepEqual, promiseTimeout} from '../core/utilities.js';
+ import {setProfile} from '../data/profiles-util.js';
+ import {PopupMenu} from '../dom/popup-menu.js';
+ import {querySelectorNotNull} from '../dom/query-selector.js';
+@@ -1312,10 +1312,13 @@ export class Display extends EventDispatcher {
+     _getCustomCss(options) {
+         const {general: {customPopupCss}, dictionaries} = options;
+         let customCss = customPopupCss;
++        const scopeCss = (typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('selector(&)')) ?
++            addScopeToCss :
++            addScopeToCssLegacy;
+         for (const {name, enabled, styles = ''} of dictionaries) {
+             if (enabled) {
+                 const escapedTitle = name.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+-                customCss += '\n' + addScopeToCss(styles, `[data-dictionary="${escapedTitle}"]`);
++                customCss += '\n' + scopeCss(styles, `[data-dictionary="${escapedTitle}"]`);
+             }
+         }
+         this.setCustomCss(customCss);
 diff --git a/ext/js/display/structured-content-generator.js b/ext/js/display/structured-content-generator.js
 index 80f6fd2ba5f895bc5869714e41ee28530b1ece14..5863d4f2485c4b9c37ca6260518692fe5232240a 100644
 --- a/ext/js/display/structured-content-generator.js
