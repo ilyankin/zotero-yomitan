@@ -66,6 +66,48 @@ describe("reader-adapter", () => {
       },
     };
     assert.deepEqual(getReaderCandidateWindows(throwingReader), [rootWin]);
+
+    // Unwaives Xray wrappers from Zotero's wrappedJSObject reader internals so WeakMap keys match DOM traversal.
+    const unwaivedRoot = makeFakeWin({name: "unwaived-root"});
+    const unwaivedPrimary = makeFakeWin({name: "unwaived-primary"});
+    const unwaivedLast = makeFakeWin({name: "unwaived-last"});
+    const unwaivedNested = makeFakeWin({name: "unwaived-nested"});
+    const waivedRoot = makeFakeWin({name: "waived-root"});
+    const waivedPrimary = makeFakeWin({name: "waived-primary"});
+    const waivedLast = makeFakeWin({name: "waived-last"});
+    const waivedNested = makeFakeWin({name: "waived-nested"});
+    unwaivedRoot.document = {
+      querySelectorAll: () => [{tagName: "IFRAME", contentWindow: waivedNested}],
+    };
+    const unwrapMap = new Map([
+      [waivedRoot, unwaivedRoot],
+      [waivedPrimary, unwaivedPrimary],
+      [waivedLast, unwaivedLast],
+      [waivedNested, unwaivedNested],
+    ]);
+    const prevComponents = globalThis.Components;
+    globalThis.Components = {
+      utils: {
+        isDeadWrapper: () => false,
+        unwaiveXrays: (obj) => unwrapMap.get(obj) || obj,
+      },
+    };
+    try {
+      const wrappedReader = {
+        _iframeWindow: waivedRoot,
+        _internalReader: {_primaryView: {_iframeWindow: waivedPrimary}},
+        _lastView: {_iframeWindow: waivedLast},
+      };
+      assert.equal(getReaderRootWindow(wrappedReader), unwaivedRoot);
+      assert.deepEqual(getReaderCandidateWindows(wrappedReader), [unwaivedRoot, unwaivedPrimary, unwaivedLast]);
+      assert.deepEqual(collectAllSubWindows(waivedRoot), [unwaivedRoot, unwaivedNested]);
+    } finally {
+      if (prevComponents === undefined) {
+        delete globalThis.Components;
+      } else {
+        globalThis.Components = prevComponents;
+      }
+    }
   });
 
   it("resolves host window from reader, fallback document, or Zotero main window", () => {

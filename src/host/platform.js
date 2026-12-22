@@ -1,3 +1,22 @@
+/**
+ * Canonicalize a Gecko cross-compartment wrapper to its unwaived Xray view so
+ * WeakMap/WeakSet keys and Xray expandos stay consistent whether a reference
+ * came from DOM traversal or Zotero's wrappedJSObject reader internals.
+ *
+ * @template T
+ * @param {T} obj
+ * @returns {T}
+ */
+export function unwaiveXrays(obj) {
+  if (!obj || (typeof obj !== "object" && typeof obj !== "function")) return obj;
+  try {
+    if (typeof Components !== "undefined" && typeof Components.utils?.unwaiveXrays === "function") {
+      return /** @type {T} */ (Components.utils.unwaiveXrays(obj));
+    }
+  } catch {}
+  return obj;
+}
+
 /** @param {unknown} obj */
 export function isDeadObject(obj) {
   if (!obj) return true;

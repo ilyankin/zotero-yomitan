@@ -297,6 +297,19 @@ function dumpPdfSubWindows(reader) {
   return wins.map((w) => {
     const spans = [...(w.document?.querySelectorAll?.(".textLayer span") || [])];
     const mapVal = Zotero.Yomitan._readerBridge._readerHandleByWin.get(w);
+    const docMapVal = w.document ? Zotero.Yomitan._readerBridge._readerHandleByDoc.get(w.document) : null;
+    let waivedWin = null;
+    let waivedDoc = null;
+    let waivedPropType;
+    try {
+      waivedWin = Components.utils.waiveXrays(w);
+      waivedPropType = typeof waivedWin?.__yomitanReaderAttached;
+    } catch (e) {
+      waivedPropType = "ERR:" + String(e);
+    }
+    try {
+      waivedDoc = w.document ? Components.utils.waiveXrays(w.document) : null;
+    } catch {}
     let propVal;
     try {
       propVal = w.__yomitanReaderAttached;
@@ -306,11 +319,19 @@ function dumpPdfSubWindows(reader) {
     return {
       href: String(w.location?.href || ""),
       readyState: String(w.document?.readyState || ""),
+      isSysPrincipal: Boolean(w.document?.nodePrincipal?.isSystemPrincipal),
+      waivedSame: waivedWin === w,
       hasHandle: Boolean(Zotero.Yomitan.getReaderHandle(w)),
       mapHas: Boolean(mapVal),
       mapDead: mapVal ? Components.utils.isDeadWrapper(mapVal) : null,
+      docMapHas: Boolean(docMapVal),
+      docMapDead: docMapVal ? Components.utils.isDeadWrapper(docMapVal) : null,
+      waivedWinMapHas: Boolean(waivedWin && Zotero.Yomitan._readerBridge._readerHandleByWin.get(waivedWin)),
+      waivedDocMapHas: Boolean(waivedDoc && Zotero.Yomitan._readerBridge._readerHandleByDoc.get(waivedDoc)),
+      attachedDocHas: Boolean(w.document && Zotero.Yomitan._readerBridge._attachedReaderDocuments.has(w.document)),
       propType: typeof propVal,
       propDead: propVal && typeof propVal === "object" ? Components.utils.isDeadWrapper(propVal) : null,
+      waivedPropType,
       attached: w.document?.documentElement?.dataset?.yomitanAttached || null,
       stage: w.document?.documentElement?.dataset?.yomitanStage || null,
       pages: w.document?.querySelectorAll?.(".page")?.length || 0,
@@ -665,22 +686,57 @@ async function testTabUnloadReattach(mainWin, doc) {
     50,
     "select other tab before unload",
   );
+  // Wait for EPUB full-text indexing and DB transactions to finish before unloading:
+  // on Zotero 8/9, closing a tab during a Notifier transaction defers Reader.notify('close')
+  // until after the <browser> is detached, causing BlockingObserver.unregister to throw.
+  if (Zotero.Fulltext?.indexItems && epubReader.itemID) {
+    try {
+      await Zotero.Fulltext.indexItems([epubReader.itemID]);
+    } catch {}
+  }
+  if (Zotero.DB?.inTransaction?.()) {
+    try {
+      await Zotero.DB.waitForTransaction?.();
+    } catch {}
+  }
   await mainWin.Zotero_Tabs.unload(epubTabId);
-  await waitFor(
-    () => {
-      const tab = (mainWin.Zotero_Tabs._tabs || []).find((t) => t.id === epubTabId);
-      const container = mainWin.document.getElementById(epubTabId);
-      return (
-        tab?.type === "reader-unloaded" &&
-        !Zotero.Reader.getByTabID?.(epubTabId) &&
-        !(Zotero.Reader._readers || []).some((r) => r.tabID === epubTabId) &&
-        (!container || !container.querySelector("iframe"))
-      );
-    },
-    10000,
-    80,
-    "EPUB tab unload",
-  );
+  try {
+    await waitFor(
+      () => {
+        const tab = (mainWin.Zotero_Tabs._tabs || []).find((t) => t.id === epubTabId);
+        const container = mainWin.document.getElementById(epubTabId);
+        return (
+          tab?.type === "reader-unloaded" &&
+          !Zotero.Reader.getByTabID?.(epubTabId) &&
+          !(Zotero.Reader._readers || []).some((r) => r.tabID === epubTabId) &&
+          (!container || !container.querySelector("iframe"))
+        );
+      },
+      10000,
+      80,
+      "EPUB tab unload",
+    );
+  } catch (err) {
+    const tab = (mainWin.Zotero_Tabs._tabs || []).find((t) => t.id === epubTabId);
+    const container = mainWin.document.getElementById(epubTabId);
+    const diag = {
+      epubTabId,
+      otherTabId,
+      selectedID: mainWin.Zotero_Tabs.selectedID,
+      canUnload: mainWin.Zotero_Tabs.canUnload ? mainWin.Zotero_Tabs.canUnload(epubTabId) : null,
+      tabType: tab?.type || null,
+      hasReaderByTabId: Boolean(Zotero.Reader.getByTabID?.(epubTabId)),
+      readerTabIds: (Zotero.Reader._readers || []).map((r) => ({type: r.type, tabID: r.tabID})),
+      iframeConnected: Boolean(epubReader._iframe?.isConnected),
+      browserId: epubReader._iframe?.browserId ?? null,
+      inTransaction: Boolean(Zotero.DB?.inTransaction?.()),
+      hasContainer: Boolean(container),
+      hasIframe: Boolean(container?.querySelector("iframe")),
+      deckChildIds: [...(mainWin.Zotero_Tabs.deck?.children || [])].map((c) => c.id),
+      errors: Zotero.Yomitan._recentErrors?.slice(-5) || [],
+    };
+    throw new Error(`${err.message} | diag=${JSON.stringify(diag)}`, {cause: err});
+  }
   // Allow Zotero's asynchronous tab close teardown to settle before re-selecting the unloaded tab.
   await sleep(250);
 
@@ -1628,7 +1684,11 @@ async function exercise() {
   const imgStream = Components.classes["@mozilla.org/io/string-input-stream;1"].createInstance(
     Components.interfaces.nsIStringInputStream,
   );
-  imgStream.setByteStringData(pngRaw);
+  if (typeof imgStream.setByteStringData === "function") {
+    imgStream.setByteStringData(pngRaw);
+  } else {
+    imgStream.setData(pngRaw, pngRaw.length);
+  }
   const imgTrans = Components.classes["@mozilla.org/widget/transferable;1"].createInstance(
     Components.interfaces.nsITransferable,
   );

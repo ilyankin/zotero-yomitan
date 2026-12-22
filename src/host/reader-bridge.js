@@ -7,7 +7,7 @@ import {
   getReaderRootWindow,
 } from "../reader/reader-adapter.js";
 import {CHROME_BASE} from "./constants.js";
-import {isDeadObject, isWindowAlive} from "./platform.js";
+import {isDeadObject, isWindowAlive, unwaiveXrays} from "./platform.js";
 
 /** @param {unknown} error @param {(err: unknown) => void} [reportError] */
 function logUnexpectedReaderError(error, reportError) {
@@ -117,9 +117,11 @@ export class ReaderBridge {
    * @param {import("../../types/runtime.js").ReaderHandle} handle
    */
   registerReaderHandle(win, handle) {
-    this._readerHandleByWin.set(win, handle);
+    const canonicalWin = unwaiveXrays(win);
+    if (!canonicalWin) return;
+    this._readerHandleByWin.set(canonicalWin, handle);
     try {
-      const doc = win.document;
+      const doc = unwaiveXrays(canonicalWin.document);
       if (doc && !isDeadObject(doc)) {
         this._readerHandleByDoc.set(doc, handle);
       }
@@ -131,18 +133,19 @@ export class ReaderBridge {
    * @returns {import("../../types/runtime.js").ReaderHandle | null}
    */
   getReaderHandle(win) {
-    if (!isWindowAlive(win)) return null;
+    const canonicalWin = unwaiveXrays(win);
+    if (!isWindowAlive(canonicalWin)) return null;
     try {
-      const doc = win.document;
+      const doc = unwaiveXrays(canonicalWin.document);
       if (doc && !isDeadObject(doc)) {
         const byDoc = this._readerHandleByDoc.get(doc);
         if (byDoc && !isDeadObject(byDoc)) return byDoc;
       }
     } catch {}
-    const registered = this._readerHandleByWin.get(win);
+    const registered = this._readerHandleByWin.get(canonicalWin);
     if (registered && !isDeadObject(registered)) return registered;
     try {
-      const attached = win.__yomitanReaderAttached;
+      const attached = canonicalWin.__yomitanReaderAttached;
       if (attached && !isDeadObject(attached)) return attached;
     } catch {}
     return null;
@@ -209,21 +212,22 @@ export class ReaderBridge {
   }
 
   /**
-   * @param {Window} targetWin
+   * @param {Window} rawTargetWin
    * @param {Window} hostWindow
    * @param {import("../../types/runtime.js").ZoteroReaderLike} reader
    * @param {string} readerType
    * @param {AttachedReaderRecord} record
    */
-  _attachToDocumentWindow(targetWin, hostWindow, reader, readerType, record) {
+  _attachToDocumentWindow(rawTargetWin, hostWindow, reader, readerType, record) {
+    const targetWin = unwaiveXrays(rawTargetWin);
     if (!isWindowAlive(targetWin)) return;
-    const doc = targetWin.document;
+    const doc = unwaiveXrays(targetWin.document);
     if (!doc || isDeadObject(doc)) return;
     if (this._attachedReaderDocuments.has(doc)) return;
 
     const inject = () => {
       if (record.disposed || !isWindowAlive(targetWin)) return;
-      const curDoc = targetWin.document;
+      const curDoc = unwaiveXrays(targetWin.document);
       if (!curDoc || isDeadObject(curDoc) || this._attachedReaderDocuments.has(curDoc)) return;
       if (curDoc.documentElement?.dataset?.yomitanAttached === "1") return;
       const href = String(targetWin.location?.href || "");
@@ -366,15 +370,16 @@ export class ReaderBridge {
   }
 
   /**
-   * @param {Window} parentWin
+   * @param {Window} rawParentWin
    * @param {Window} hostWindow
    * @param {import("../../types/runtime.js").ZoteroReaderLike} reader
    * @param {string} readerType
    * @param {AttachedReaderRecord} record
    */
-  _watchNestedIframes(parentWin, hostWindow, reader, readerType, record) {
+  _watchNestedIframes(rawParentWin, hostWindow, reader, readerType, record) {
+    const parentWin = unwaiveXrays(rawParentWin);
     if (!isWindowAlive(parentWin)) return;
-    const doc = parentWin.document;
+    const doc = unwaiveXrays(parentWin.document);
     if (!doc || isDeadObject(doc) || !doc.documentElement || this._watchedDocuments.has(doc)) return;
     this._watchedDocuments.add(doc);
     /** @type {WeakSet<Element>} */

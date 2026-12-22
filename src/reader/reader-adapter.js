@@ -1,4 +1,4 @@
-import {getTopChromeWindow, isDeadObject, isWindowAlive} from "../host/platform.js";
+import {getTopChromeWindow, isDeadObject, isWindowAlive, unwaiveXrays} from "../host/platform.js";
 
 // Compatibility adapter isolating Zotero 7-10 internal Reader properties
 // (_readers, _window, _iframeWindow, _internalReader, _primaryView, _lastView, _initPromise, _state).
@@ -49,7 +49,7 @@ function getReaderByTabID(tabId, zotero = defaultZotero()) {
  */
 export function getReaderRootWindow(reader) {
   if (!reader || isDeadObject(reader)) return null;
-  const win = reader._iframeWindow;
+  const win = unwaiveXrays(reader._iframeWindow);
   return isWindowAlive(win) ? win : null;
 }
 
@@ -78,14 +78,14 @@ export function getReaderCandidateWindows(reader) {
   const candidateWins = [rootWin];
   try {
     const primaryWin = !isDeadObject(reader._internalReader)
-      ? reader._internalReader?._primaryView?._iframeWindow
+      ? unwaiveXrays(reader._internalReader?._primaryView?._iframeWindow)
       : null;
     if (isWindowAlive(primaryWin) && !candidateWins.includes(primaryWin)) {
       candidateWins.push(primaryWin);
     }
   } catch {}
   try {
-    const lastViewWin = !isDeadObject(reader._lastView) ? reader._lastView?._iframeWindow : null;
+    const lastViewWin = !isDeadObject(reader._lastView) ? unwaiveXrays(reader._lastView?._iframeWindow) : null;
     if (isWindowAlive(lastViewWin) && !candidateWins.includes(lastViewWin)) {
       candidateWins.push(lastViewWin);
     }
@@ -144,9 +144,10 @@ export async function awaitReaderReadiness(reader, {isDisposed, onStage}) {
  * @returns {Window[]}
  */
 export function collectAllSubWindows(rootWin, out = []) {
-  if (!isWindowAlive(rootWin)) return out;
-  out.push(rootWin);
-  const doc = rootWin.document;
+  const canonicalRoot = unwaiveXrays(rootWin);
+  if (!isWindowAlive(canonicalRoot)) return out;
+  out.push(canonicalRoot);
+  const doc = canonicalRoot.document;
   if (!doc || isDeadObject(doc)) return out;
   /** @param {Document | ShadowRoot} root */
   const visitRoot = (root) => {
@@ -154,7 +155,7 @@ export function collectAllSubWindows(rootWin, out = []) {
     for (const el of root.querySelectorAll("*")) {
       if (el.tagName === "IFRAME" || el.localName === "iframe") {
         try {
-          const cw = /** @type {HTMLIFrameElement} */ (el).contentWindow;
+          const cw = unwaiveXrays(/** @type {HTMLIFrameElement} */ (el).contentWindow);
           if (isWindowAlive(cw)) {
             collectAllSubWindows(cw, out);
           }
