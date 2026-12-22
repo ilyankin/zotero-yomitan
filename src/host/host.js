@@ -35,6 +35,7 @@ import {detectPlatformInfo, getTopChromeWindow, isDeadObject, isWindowAlive} fro
 import {PopupManager} from "./popup.js";
 import {ReaderBridge} from "./reader-bridge.js";
 import {createStorageManager} from "./storage.js";
+import {closePluginTabsInAllWindows, openOrSelectPluginTab} from "./tabs.js";
 
 /** @param {unknown} error */
 function getErrorMessage(error) {
@@ -408,6 +409,10 @@ export class YomitanHost {
     this._popupManager.hidePopupForWindow(hostWindow);
   }
 
+  hideAllPopups() {
+    this._popupManager.hideAllPopups();
+  }
+
   /** @param {Window | null | undefined} frameWin */
   _resolveHostWindowForPopupFrame(frameWin) {
     return this._popupManager.resolveHostWindowForPopupFrame(frameWin);
@@ -424,112 +429,40 @@ export class YomitanHost {
   }
 
   openSettings(hash = "") {
-    const mainWindow = Zotero.getMainWindow();
-    if (!mainWindow) return;
-    const url = CHROME_BASE + "settings.html" + (hash || "");
-    const tabs = mainWindow.Zotero_Tabs;
-
-    if (tabs && typeof tabs.add === "function") {
-      const existing = tabs._tabs?.find?.((t) => t.id === SETTINGS_TAB_ID);
-      if (existing) {
-        tabs.select(SETTINGS_TAB_ID);
-        const frame = /** @type {XULIFrameElement | null} */ (
-          mainWindow.document.getElementById("yomitan-settings-iframe")
-        );
-        if (frame?.contentWindow && hash) {
-          try {
-            frame.contentWindow.location.hash = hash;
-          } catch {}
-        }
-        return;
-      }
-
-      const added = tabs.add({
-        id: SETTINGS_TAB_ID,
-        type: "yomitan-settings",
-        title: this.l10n("yomitan-tab-settings"),
-        data: {},
-        select: true,
-      });
-      const container = added?.container;
-      if (container) {
-        const frame = mainWindow.document.createXULElement("iframe");
-        frame.id = "yomitan-settings-iframe";
-        frame.setAttribute("flex", "1");
-        frame.style.cssText = "width:100%;height:100%;border:none;display:block;";
-        frame.setAttribute("src", url);
-        container.replaceChildren(frame);
-        return;
-      }
-    }
-
-    mainWindow.openDialog?.(url, "yomitan-settings", "chrome,resizable=yes,centerscreen,width=1020,height=740");
+    openOrSelectPluginTab({
+      tabId: SETTINGS_TAB_ID,
+      tabType: "yomitan-settings",
+      iframeId: "yomitan-settings-iframe",
+      title: this.l10n("yomitan-tab-settings"),
+      url: CHROME_BASE + "settings.html",
+      hash,
+      dialogName: "yomitan-settings",
+      dialogFeatures: "chrome,resizable=yes,centerscreen,width=1020,height=740",
+    });
   }
 
   openLegal() {
-    const mainWindow = Zotero.getMainWindow();
-    if (!mainWindow) return;
-    const url = CHROME_BASE + "legal.html";
-    const tabs = mainWindow.Zotero_Tabs;
-
-    if (tabs && typeof tabs.add === "function") {
-      const existing = tabs._tabs?.find?.((t) => t.id === LEGAL_TAB_ID);
-      if (existing) {
-        tabs.select(LEGAL_TAB_ID);
-        return;
-      }
-      const added = tabs.add({
-        id: LEGAL_TAB_ID,
-        type: "yomitan-legal",
-        title: this.l10n("yomitan-tab-legal"),
-        data: {},
-        select: true,
-      });
-      const container = added?.container;
-      if (container) {
-        const frame = mainWindow.document.createXULElement("iframe");
-        frame.id = "yomitan-legal-iframe";
-        frame.setAttribute("flex", "1");
-        frame.style.cssText = "width:100%;height:100%;border:none;display:block;";
-        frame.setAttribute("src", url);
-        container.replaceChildren(frame);
-        return;
-      }
-    }
-    mainWindow.openDialog?.(url, "yomitan-legal", "chrome,resizable=yes,centerscreen,width=820,height=640");
+    openOrSelectPluginTab({
+      tabId: LEGAL_TAB_ID,
+      tabType: "yomitan-legal",
+      iframeId: "yomitan-legal-iframe",
+      title: this.l10n("yomitan-tab-legal"),
+      url: CHROME_BASE + "legal.html",
+      dialogName: "yomitan-legal",
+      dialogFeatures: "chrome,resizable=yes,centerscreen,width=820,height=640",
+    });
   }
 
   openDiagnostics() {
-    const mainWindow = Zotero.getMainWindow();
-    if (!mainWindow) return;
-    const url = CHROME_BASE + "diagnostics.html";
-    const tabs = mainWindow.Zotero_Tabs;
-
-    if (tabs && typeof tabs.add === "function") {
-      const existing = tabs._tabs?.find?.((t) => t.id === DIAGNOSTICS_TAB_ID);
-      if (existing) {
-        tabs.select(DIAGNOSTICS_TAB_ID);
-        return;
-      }
-      const added = tabs.add({
-        id: DIAGNOSTICS_TAB_ID,
-        type: "yomitan-diagnostics",
-        title: this.l10n("yomitan-tab-diagnostics"),
-        data: {},
-        select: true,
-      });
-      const container = added?.container;
-      if (container) {
-        const frame = mainWindow.document.createXULElement("iframe");
-        frame.id = "yomitan-diagnostics-iframe";
-        frame.setAttribute("flex", "1");
-        frame.style.cssText = "width:100%;height:100%;border:none;display:block;";
-        frame.setAttribute("src", url);
-        container.replaceChildren(frame);
-        return;
-      }
-    }
-    mainWindow.openDialog?.(url, "yomitan-diagnostics", "chrome,resizable=yes,centerscreen,width=860,height=680");
+    openOrSelectPluginTab({
+      tabId: DIAGNOSTICS_TAB_ID,
+      tabType: "yomitan-diagnostics",
+      iframeId: "yomitan-diagnostics-iframe",
+      title: this.l10n("yomitan-tab-diagnostics"),
+      url: CHROME_BASE + "diagnostics.html",
+      dialogName: "yomitan-diagnostics",
+      dialogFeatures: "chrome,resizable=yes,centerscreen,width=860,height=680",
+    });
   }
 
   /** @param {string} text */
@@ -858,17 +791,7 @@ export class YomitanHost {
   }
 
   closePluginTabs() {
-    for (const win of Zotero.getMainWindows?.() || []) {
-      const tabs = win.Zotero_Tabs;
-      if (!tabs || typeof tabs.close !== "function") continue;
-      for (const tabId of [SETTINGS_TAB_ID, LEGAL_TAB_ID, DIAGNOSTICS_TAB_ID]) {
-        if (tabs._tabs?.some?.((t) => t.id === tabId)) {
-          try {
-            tabs.close(tabId);
-          } catch {}
-        }
-      }
-    }
+    closePluginTabsInAllWindows([SETTINGS_TAB_ID, LEGAL_TAB_ID, DIAGNOSTICS_TAB_ID]);
   }
 
   /** @param {string} url */
@@ -998,18 +921,52 @@ export class YomitanHost {
     }
   }
 
-  /** @param {Window} sourceWin @param {string} blobUrl */
-  openMediaDialog(sourceWin, blobUrl) {
+  /** @param {Window} sourceWin @param {string} blobUrl @param {string} [mediaType] */
+  openMediaDialog(sourceWin, blobUrl, mediaType = "") {
     try {
-      const mainWindow = Zotero.getMainWindow() || sourceWin;
-      mainWindow.openDialog?.(
-        blobUrl,
+      if (typeof blobUrl !== "string" || !blobUrl.startsWith("blob:")) return;
+      if (mediaType && !/^image\//i.test(mediaType)) return;
+      const mainWindow =
+        this._resolveHostWindowForPopupFrame(sourceWin) ||
+        (typeof Zotero !== "undefined" ? Zotero.getMainWindow?.() : null) ||
+        sourceWin;
+      const previewWin = mainWindow.openDialog?.(
+        "about:blank",
         "yomitan-media-preview",
         "chrome,resizable=yes,centerscreen,width=720,height=540",
       );
+      if (!isWindowAlive(previewWin)) return;
+      const render = () => {
+        if (!isWindowAlive(previewWin)) return;
+        const doc = previewWin.document;
+        if (!doc?.body) return;
+        doc.title = "Yomitan Media";
+        doc.documentElement.style.cssText = "height:100%;margin:0;background:#111;";
+        doc.body.style.cssText =
+          "height:100%;margin:0;display:flex;align-items:center;justify-content:center;overflow:auto;";
+        // Render via <img> so SVG blobs remain isolated and cannot execute scripts in a chrome dialog.
+        const img = doc.createElement("img");
+        img.alt = "Dictionary media";
+        img.style.cssText = "max-width:100%;max-height:100%;object-fit:contain;display:block;";
+        img.src = blobUrl;
+        doc.body.replaceChildren(img);
+      };
+      if (previewWin.document?.readyState === "complete" && previewWin.document.body) {
+        render();
+      } else {
+        previewWin.addEventListener("load", render, {once: true});
+      }
     } catch (error) {
       this.logError("media-dialog", error);
     }
+  }
+
+  /**
+   * @param {import("../../types/runtime.js").ZoteroReaderLike | null | undefined} reader
+   * @param {Document | Window | null} [fallbackDocOrWin]
+   */
+  getReaderHostWindow(reader, fallbackDocOrWin = null) {
+    return getReaderHostWindow(reader, fallbackDocOrWin);
   }
 
   /**

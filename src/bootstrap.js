@@ -295,7 +295,11 @@ export function startup({id, version, rootURI}) {
     notifierID = Zotero.Notifier.registerObserver(
       {
         notify(event, type) {
-          if (type === "tab" && (event === "add" || event === "select")) {
+          if (type !== "tab") return;
+          if (event === "select" || event === "close") {
+            host?.hideAllPopups();
+          }
+          if (event === "add" || event === "select") {
             host?.scheduleScanAllOpenReaders();
           }
         },
@@ -377,15 +381,6 @@ export function onMainWindowLoad({window}) {
     }
   }
 
-  if (!window.__yomitanOnTabSelect && window.Zotero_Tabs?.addListener) {
-    const onTabSelect = () => {
-      host?.hidePopupForWindow(window);
-      host?.scheduleScanAllOpenReaders(window);
-    };
-    window.__yomitanOnTabSelect = onTabSelect;
-    window.Zotero_Tabs.addListener("select", onTabSelect);
-  }
-
   if (!window.__yomitanOnDeactivate) {
     const onDeactivate = () => {
       host?.onWindowFocusLost(window);
@@ -412,12 +407,6 @@ export function onMainWindowUnload({window}) {
     doc?.getElementById?.(id)?.remove();
   }
   doc?.querySelector?.(`link[href="${FTL_FILE}"]`)?.remove();
-  if (window.__yomitanOnTabSelect && window.Zotero_Tabs?.removeListener) {
-    try {
-      window.Zotero_Tabs.removeListener("select", window.__yomitanOnTabSelect);
-    } catch {}
-    delete window.__yomitanOnTabSelect;
-  }
   if (window.__yomitanOnDeactivate) {
     try {
       window.removeEventListener("deactivate", window.__yomitanOnDeactivate);

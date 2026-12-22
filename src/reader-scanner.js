@@ -204,6 +204,8 @@ function isScanInputPointerDown(event, options) {
 async function attachReaderWindow(bridge) {
   const {host, mainWindow, reader = null, readerType = "reader"} = bridge;
   if (window.__yomitanReaderAttached) return window.__yomitanReaderAttached;
+  // Resolve dynamically so readers moved across Zotero 10 main windows target the current window.
+  const resolveHostWindow = () => host.getReaderHostWindow?.(reader, window) || mainWindow;
 
   const tabId = host.allocateTabId();
   function getReaderContext() {
@@ -288,7 +290,8 @@ async function attachReaderWindow(bridge) {
       }
 
       const query = textSource.text();
-      const anchorRect = getScreenAnchorRect(window, mainWindow, rects);
+      const activeHostWindow = resolveHostWindow();
+      const anchorRect = getScreenAnchorRect(window, activeHostWindow, rects);
       let writingMode = "horizontal-tb";
       try {
         writingMode = textSource.getWritingMode?.() || "horizontal-tb";
@@ -296,7 +299,9 @@ async function attachReaderWindow(bridge) {
       const fallbackCtx = getReaderContext().optionsContext;
       const effectiveCtx = ctx || fallbackCtx;
       const effectivePageTheme =
-        pageTheme === "dark" || pageTheme === "light" ? pageTheme : host.getEffectiveTheme?.(mainWindow) || "light";
+        pageTheme === "dark" || pageTheme === "light"
+          ? pageTheme
+          : host.getEffectiveTheme?.(activeHostWindow) || "light";
       const details = {
         focus: false,
         historyMode: "clear",
@@ -314,7 +319,7 @@ async function attachReaderWindow(bridge) {
           dictionaryEntries,
         },
       };
-      host.showPopupContent(mainWindow, details, anchorRect, clearHighlight, {writingMode}).catch((err) => {
+      host.showPopupContent(activeHostWindow, details, anchorRect, clearHighlight, {writingMode}).catch((err) => {
         debugState.errors.push("showPopupContent: " + String(err) + " " + (err?.stack || ""));
       });
     },
@@ -328,7 +333,7 @@ async function attachReaderWindow(bridge) {
       const hideNow = () => {
         autoHideTimer = null;
         highlight.clear();
-        host.hidePopupForWindow(mainWindow);
+        host.hidePopupForWindow(resolveHostWindow());
       };
       if (delay > 0) {
         autoHideTimer = window.setTimeout(hideNow, delay);
@@ -345,7 +350,7 @@ async function attachReaderWindow(bridge) {
   textScanner.on("clear", () => {
     cancelAutoHideTimer();
     highlight.clear();
-    host.hidePopupForWindow(mainWindow);
+    host.hidePopupForWindow(resolveHostWindow());
   });
 
   textScanner.prepare();
@@ -397,13 +402,14 @@ async function attachReaderWindow(bridge) {
         rects.push({left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height});
       }
     }
-    const anchorRect = getScreenAnchorRect(window, mainWindow, rects);
+    const activeHostWindow = resolveHostWindow();
+    const anchorRect = getScreenAnchorRect(window, activeHostWindow, rects);
     const {optionsContext, detail} = getReaderContext();
     const sentence = extractSelectionSentence();
-    void host.lookupTextInPopup(mainWindow, text, anchorRect, {
+    void host.lookupTextInPopup(activeHostWindow, text, anchorRect, {
       optionsContext,
       documentTitle: detail.documentTitle,
-      pageTheme: host.getEffectiveTheme?.(mainWindow),
+      pageTheme: host.getEffectiveTheme?.(activeHostWindow),
       ...(sentence ? {sentence} : {}),
     });
     return true;
@@ -421,7 +427,7 @@ async function attachReaderWindow(bridge) {
   function onPointerDown(event) {
     if (!isScanInputPointerDown(event, currentOptions)) {
       highlight.clear();
-      host.hidePopupForWindow(mainWindow);
+      host.hidePopupForWindow(resolveHostWindow());
     }
   }
 
@@ -429,7 +435,7 @@ async function attachReaderWindow(bridge) {
   function onKeyDown(event) {
     if (event.key === "Escape") {
       highlight.clear();
-      host.hidePopupForWindow(mainWindow);
+      host.hidePopupForWindow(resolveHostWindow());
       return;
     }
     if (isEditableTarget(event.target)) return;

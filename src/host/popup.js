@@ -231,6 +231,13 @@ export class PopupManager {
     this._clearActiveHighlight();
   }
 
+  hideAllPopups() {
+    for (const win of [...this._popupWindows]) {
+      this.hidePopupForWindow(win);
+    }
+    this._clearActiveHighlight();
+  }
+
   /**
    * @param {Window | null | undefined} frameWin
    * @returns {Window | null}
@@ -247,7 +254,7 @@ export class PopupManager {
         return win;
       }
     }
-    for (const win of Zotero.getMainWindows?.() || []) {
+    for (const win of (typeof Zotero !== "undefined" ? Zotero.getMainWindows?.() : null) || []) {
       if (!isWindowAlive(win)) continue;
       const entry = this._popupByWindow.get(win);
       if (entry && !isDeadObject(entry.frame) && entry.frame.contentWindow === frameWin) {
@@ -280,7 +287,7 @@ export class PopupManager {
     for (const win of [...this._popupWindows]) {
       this.removePopupForWindow(win);
     }
-    for (const win of Zotero.getMainWindows?.() || []) {
+    for (const win of (typeof Zotero !== "undefined" ? Zotero.getMainWindows?.() : null) || []) {
       this.removePopupForWindow(win);
       win.document.getElementById(POPUP_PANEL_ID)?.remove();
     }

@@ -82,7 +82,7 @@ declare global {
     __yomitanBackend?: YomitanBackendLike;
     __yomitanPopup?: PopupController;
     __yomitanPopupReady?: Promise<PopupController>;
-    __yomitanOpenMedia?: (blobUrl: string) => void;
+    __yomitanOpenMedia?: (blobUrl: string, mediaType?: string) => void;
     __yomitanSettings?: Record<string, unknown>;
     __yomitanSettingsReady?: Promise<void>;
     __yomitanDiagnostics?: {
@@ -99,7 +99,6 @@ declare global {
     __yomitanFetch?: (url: string, init?: RequestInit, extra?: HttpRequestOptions) => Promise<Response>;
     __yomitanReadClipboardText?: () => string;
     __yomitanReadClipboardImage?: () => string | null;
-    __yomitanOnTabSelect?: () => void;
     __yomitanOnDeactivate?: () => void;
     chrome?: Record<string, unknown>;
     browser?: Record<string, unknown>;
@@ -114,8 +113,7 @@ declare global {
     Zotero?: typeof Zotero;
     Zotero_Tabs?: _ZoteroTypes.Zotero_Tabs & {
       _tabs?: Array<{id: string}>;
-      addListener?(event: string, listener: () => void): void;
-      removeListener?(event: string, listener: () => void): void;
+      getTabInfo?(id: string): unknown;
     };
     Services?: typeof Services;
     browsingContext?: {

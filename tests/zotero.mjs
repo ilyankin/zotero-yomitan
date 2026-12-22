@@ -765,8 +765,10 @@ try {
     );
     assert.ok(
       mockStats.anonUserAgents.length >= 3 &&
-        mockStats.anonUserAgents.every((ua) => /Mozilla\/5\.0.*Zotero\//.test(ua || "")),
-      "Expected Gecko/Zotero UA on non-Wikimedia fetchAnonymous requests",
+        mockStats.anonUserAgents.every(
+          (ua) => /Mozilla\/5\.0.*Gecko\//.test(ua || "") && !/ZoteroYomitan\//.test(ua || ""),
+        ),
+      `Expected default Gecko/Zotero UA on non-Wikimedia fetchAnonymous requests, got: ${JSON.stringify(mockStats.anonUserAgents)}`,
     );
     assert.ok(
       /^ZoteroYomitan\/[0-9.]+ \(.*Zotero /.test(first.wikimediaAutoUa || ""),

@@ -136,8 +136,8 @@ async function init() {
     }
   });
 
-  window.__yomitanOpenMedia = (blobUrl) => {
-    host.openMediaDialog(window, blobUrl);
+  window.__yomitanOpenMedia = (blobUrl, mediaType) => {
+    host.openMediaDialog(window, blobUrl, mediaType);
   };
 
   window.addEventListener("keydown", (event) => {
