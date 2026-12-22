@@ -1,5 +1,5 @@
 import {resolveHost} from "./chrome-shim.js";
-import {formatDiagnosticsMarkdown} from "./core/diagnostics.js";
+import {formatBytes, formatDiagnosticsMarkdown} from "./core/diagnostics.js";
 
 /**
  * @param {HTMLElement | null} listEl
@@ -33,28 +33,56 @@ function renderBulletList(listEl, items) {
   listEl.replaceChildren(frag);
 }
 
+async function readUpstreamRevision() {
+  try {
+    const resp = await fetch("UPSTREAM");
+    if (!resp.ok) return "";
+    const text = (await resp.text()).trim();
+    const match = text.match(/([0-9a-f]{7,40})$/i);
+    return match ? match[1].slice(0, 12) : text;
+  } catch {
+    return "";
+  }
+}
+
 /** @param {import("../types/runtime.js").DiagnosticsReport} report */
 function renderReport(report) {
-  renderDefinitionList(document.getElementById("diag-env"), [
-    ["Plugin", `${report.environment.pluginId} v${report.environment.pluginVersion}`],
-    ["Zotero", report.environment.zoteroVersion || "unknown"],
-    ["Platform", `${report.environment.platform.os} (${report.environment.platform.arch})`],
-    ["UI Locale", report.environment.uiLocale],
-    ["Menu", report.environment.menuMode],
-    ["Enabled", `${report.environment.enabled ? "Yes" : "No"} (${report.environment.language})`],
+  const env = report.environment;
+  const envRows = /** @type {Array<[string, string]>} */ ([
+    ["Plugin", `${env.pluginId} v${env.pluginVersion}`],
+    ["Zotero", `${env.zoteroVersion || "unknown"}${env.geckoVersion ? ` (Gecko ${env.geckoVersion})` : ""}`],
+    ["Platform", `${env.platform.os} (${env.platform.arch}), DPR ${env.devicePixelRatio}x, ${env.theme}`],
+    ["UI Locale", env.uiLocale],
+    ["Menu", `${env.menuMode} (${env.mainWindows} window${env.mainWindows === 1 ? "" : "s"})`],
+    ["Enabled", `${env.enabled ? "Yes" : "No"} (${env.language})`],
+    ["Extensions", `${report.extensions.length} other active`],
   ]);
+  if (env.upstreamRevision) {
+    envRows.splice(1, 0, ["Upstream", env.upstreamRevision]);
+  }
+  renderDefinitionList(document.getElementById("diag-env"), envRows);
 
-  renderDefinitionList(document.getElementById("diag-backend"), [
+  const storageSize =
+    report.backend.storageExists && typeof report.backend.storageBytes === "number"
+      ? `, ${formatBytes(report.backend.storageBytes)}`
+      : "";
+  const backendRows = /** @type {Array<[string, string]>} */ ([
     ["Ready", report.backend.ready ? "Yes" : "No"],
     [
       "Storage",
       report.backend.storageConfigured
-        ? `${report.backend.storageExists ? "Present" : "Not created yet"} (${report.backend.storageKeyCount} keys)`
+        ? `${report.backend.storageExists ? "Present" : "Not created yet"} (${report.backend.storageKeyCount} keys${storageSize})`
         : "Unconfigured",
     ],
-    ["Contexts", String(report.backend.activeContexts)],
-    ["Popups", String(report.backend.openPopups)],
+    ["Contexts", `${report.backend.activeContexts} active, ${report.backend.openPopups} popup(s)`],
+    ["Recent Errors", String(report.recentErrors.length)],
   ]);
+  if (typeof report.backend.idbUsageBytes === "number") {
+    const quota =
+      typeof report.backend.idbQuotaBytes === "number" ? ` / ${formatBytes(report.backend.idbQuotaBytes)}` : "";
+    backendRows.splice(2, 0, ["IndexedDB", `${formatBytes(report.backend.idbUsageBytes)}${quota}`]);
+  }
+  renderDefinitionList(document.getElementById("diag-backend"), backendRows);
 
   renderBulletList(
     document.getElementById("diag-dicts"),
@@ -69,7 +97,8 @@ function renderReport(report) {
     document.getElementById("diag-readers"),
     report.readers.length > 0
       ? report.readers.map(
-          (r, i) => `Reader #${i + 1}: ${r.type} (${r.attachedHandles}/${r.subWindows} sub-windows attached)`,
+          (r, i) =>
+            `Reader #${i + 1}: ${r.type} (${r.attachedHandles}/${r.subWindows} sub-windows, ${r.windowMode} window)`,
         )
       : ["No readers open"],
   );
@@ -101,6 +130,7 @@ async function init() {
   const refreshBtn = document.getElementById("diag-refresh-btn");
   const copyBtn = document.getElementById("diag-copy-btn");
   const settingsBtn = document.getElementById("diag-settings-btn");
+  const upstreamRevision = await readUpstreamRevision();
 
   /** @type {import("../types/runtime.js").DiagnosticsReport | null} */
   let lastReport = null;
@@ -109,6 +139,9 @@ async function init() {
   async function refresh() {
     if (statusEl) statusEl.textContent = "";
     const report = await host.collectDiagnostics();
+    if (upstreamRevision && !report.environment.upstreamRevision) {
+      report.environment.upstreamRevision = upstreamRevision;
+    }
     lastReport = report;
     lastMarkdown = formatDiagnosticsMarkdown(report);
     renderReport(report);

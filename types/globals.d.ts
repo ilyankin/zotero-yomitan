@@ -74,6 +74,7 @@ declare global {
     var Yomitan: YomitanHost | undefined;
     const Profile: {readonly dir: string};
     function logError(err: unknown): void;
+    function getErrors(asStrings?: boolean): unknown[];
   }
 
   interface Window {

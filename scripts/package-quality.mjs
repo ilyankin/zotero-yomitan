@@ -51,6 +51,7 @@ const zoteroApiRegistry = new Map(
     "Zotero.Reader.getByTabID": "documented",
     "Zotero.Reader.registerEventListener": "documented",
     "Zotero.Reader.unregisterEventListener": "documented",
+    "Zotero.getErrors": "documented",
     "Zotero.getMainWindow": "documented",
     "Zotero.getMainWindows": "documented",
     "Zotero.launchURL": "documented",
@@ -148,7 +149,7 @@ export function verifySize(files) {
   const limits = new Map(
     Object.entries({
       "background.js": 3100000,
-      "bootstrap.js": 115000,
+      "bootstrap.js": 125000,
       "settings.js": 3800000,
       "popup.js": 1100000,
       "diagnostics.js": 40000,

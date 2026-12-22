@@ -1302,9 +1302,15 @@ async function exercise() {
   const diagnosticsReport = diagWin.__yomitanDiagnostics.getLastReport();
   const diagnosticsLoaded = Boolean(
     diagnosticsReport?.backend?.ready &&
+    diagnosticsReport.environment?.geckoVersion &&
+    diagnosticsReport.environment?.upstreamRevision &&
+    diagnosticsReport.settings &&
+    diagnosticsReport.extensions.some((ext) => ext.id === "driver@zotero.local") &&
     diagnosticsReport.dictionaries.some((d) => d.title === "Test Dictionary") &&
     diagnosticsReport.readers.length > 0 &&
     diagnosticsMarkdown.includes("Yomitan for Zotero — Diagnostics Report") &&
+    diagnosticsMarkdown.includes("<details><summary>Other Active Zotero Extensions") &&
+    diagnosticsMarkdown.includes("<details><summary>Scanning &amp; Popup Settings</summary>") &&
     !diagnosticsMarkdown.includes("secret-test-key"),
   );
   const contextMenuEnabledDefault = Zotero.Yomitan.isContextMenuEnabled("pdf");

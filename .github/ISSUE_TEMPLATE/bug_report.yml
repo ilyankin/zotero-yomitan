@@ -1,0 +1,54 @@
+name: Bug report
+description: Report a problem with Yomitan for Zotero
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please attach the sanitized diagnostics report from Zotero:
+        **Tools → Yomitan — Diagnostics… → Copy Markdown Report**.
+        API keys, local profile paths, and document titles are automatically excluded.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - PDF Reader
+        - EPUB Reader
+        - Web Snapshot Reader
+        - Popup & Dictionary Lookup
+        - Settings & Dictionary Import
+        - AnkiConnect / Note Export
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A concise description of the bug and what you expected instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a PDF/EPUB in Zotero
+        2. Hold Shift and hover over ...
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics Report
+      description: Paste the output of Tools → Yomitan — Diagnostics… → Copy Markdown Report.
+      placeholder: "### Yomitan for Zotero — Diagnostics Report ..."
+    validations:
+      required: true

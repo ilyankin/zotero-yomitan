@@ -1,4 +1,4 @@
-import {sanitizeAnkiServerUrl} from "../core/diagnostics.js";
+import {sanitizeAnkiServerUrl, sanitizeDiagnosticText} from "../core/diagnostics.js";
 import {
   DEFAULT_HOMEPAGE_URL,
   buildAppUserAgent,
@@ -11,6 +11,7 @@ import {
   collectAllSubWindows,
   findActiveReaderInWindow,
   getOpenReaders,
+  getReaderHostWindow,
   getReaderRootWindow,
 } from "../reader/reader-adapter.js";
 import {
@@ -54,6 +55,8 @@ export class YomitanHost {
     /** @type {string | null} */
     this.prefPaneID = null;
     this.menuMode = "XUL fallback";
+    /** @type {string[]} */
+    this._recentErrors = [];
     /** @type {string | undefined} */
     this._clipboardTextOverride = undefined;
 
@@ -526,6 +529,21 @@ export class YomitanHost {
     }
   }
 
+  /**
+   * Record a sanitized recent plugin error in a bounded ring buffer for Diagnostics.
+   *
+   * @param {string} source
+   * @param {unknown} error
+   */
+  recordError(source, error) {
+    const clean = sanitizeDiagnosticText(`${source}: ${error instanceof Error ? error.message : String(error)}`);
+    if (!clean) return;
+    this._recentErrors.push(`[${new Date().toISOString()}] ${clean}`);
+    if (this._recentErrors.length > 20) {
+      this._recentErrors.shift();
+    }
+  }
+
   /** @returns {Promise<import("../../types/runtime.js").DiagnosticsReport>} */
   async collectDiagnostics() {
     let backend = this._backend;
@@ -535,20 +553,50 @@ export class YomitanHost {
       } catch {}
     }
 
+    const mainWin = Zotero.getMainWindow?.() || null;
+    const mainWindows = (Zotero.getMainWindows?.() || []).length;
+    const devicePixelRatio =
+      isWindowAlive(mainWin) && typeof mainWin.devicePixelRatio === "number" && mainWin.devicePixelRatio > 0
+        ? Math.round(mainWin.devicePixelRatio * 100) / 100
+        : 1;
+    const theme = this.getEffectiveTheme(mainWin);
+    let geckoVersion = "";
+    try {
+      geckoVersion = String(
+        /** @type {{platformVersion?: string}} */ (/** @type {unknown} */ (Services?.appinfo))?.platformVersion || "",
+      );
+    } catch {}
+
     const profileOpts = this.getProfileOptionsSync("reader");
     const enabled = profileOpts?.general?.enable !== false;
     const language = String(profileOpts?.general?.language || "ja");
 
     const storagePath = this._storage.getPath();
     let storageExists = false;
+    /** @type {number | null} */
+    let storageBytes = null;
     if (storagePath && typeof IOUtils !== "undefined") {
       try {
         storageExists = await IOUtils.exists(storagePath);
+        if (storageExists && typeof IOUtils.stat === "function") {
+          const info = await IOUtils.stat(storagePath);
+          if (typeof info?.size === "number") storageBytes = info.size;
+        }
       } catch {}
     }
     let storageKeyCount = 0;
     try {
       storageKeyCount = Object.keys(await this.storageLocal.getAll()).length;
+    } catch {}
+
+    /** @type {number | null} */
+    let idbUsageBytes = null;
+    /** @type {number | null} */
+    let idbQuotaBytes = null;
+    try {
+      const estimate = await this._bgFrame?.contentWindow?.navigator?.storage?.estimate?.();
+      if (typeof estimate?.usage === "number") idbUsageBytes = estimate.usage;
+      if (typeof estimate?.quota === "number") idbQuotaBytes = estimate.quota;
     } catch {}
 
     const enabledDictMap = new Map();
@@ -572,20 +620,101 @@ export class YomitanHost {
 
     /** @type {import("../../types/runtime.js").DiagnosticsReaderInfo[]} */
     const readers = [];
+    /** @type {string[]} */
+    const collectedErrors = [...this._recentErrors];
     for (const reader of getOpenReaders()) {
       if (isDeadObject(reader)) continue;
       const rootWin = getReaderRootWindow(reader);
+      const readerHostWin = getReaderHostWindow(reader);
       const subWins = rootWin ? collectAllSubWindows(rootWin) : [];
       let attachedHandles = 0;
       for (const sw of subWins) {
-        if (this.getReaderHandle(sw)) attachedHandles++;
+        const handle = this.getReaderHandle(sw);
+        if (handle) {
+          attachedHandles++;
+          for (const err of handle.debugState?.errors || []) {
+            collectedErrors.push(`reader(${reader.type || "reader"}): ${err}`);
+          }
+        }
       }
       readers.push({
         type: String(reader.type || "reader"),
         subWindows: subWins.length,
         attachedHandles,
+        windowMode: !mainWin || !readerHostWin || readerHostWin === mainWin ? "main" : "detached",
       });
     }
+
+    try {
+      const zoteroErrors = Zotero.getErrors?.(true) || [];
+      for (const line of zoteroErrors) {
+        const text = String(line || "");
+        if (/yomitan/i.test(text)) {
+          collectedErrors.push(`zotero: ${text}`);
+        }
+      }
+    } catch {}
+
+    /** @type {string[]} */
+    const recentErrors = [];
+    const seenErrors = new Set();
+    for (const rawErr of collectedErrors) {
+      const clean = sanitizeDiagnosticText(rawErr);
+      if (clean && !seenErrors.has(clean)) {
+        seenErrors.add(clean);
+        recentErrors.push(clean);
+      }
+    }
+    if (recentErrors.length > 20) {
+      recentErrors.splice(0, recentErrors.length - 20);
+    }
+
+    /** @type {import("../../types/runtime.js").DiagnosticsSettingsSummary | null} */
+    let settings = null;
+    if (profileOpts) {
+      const scanInputs = [];
+      for (const input of profileOpts.scanning?.inputs || []) {
+        const parts = [];
+        if (input?.include) parts.push(String(input.include));
+        if (input?.types?.mouse) parts.push("mouse");
+        if (input?.types?.touch) parts.push("touch");
+        if (input?.types?.pen) parts.push("pen");
+        if (parts.length > 0) scanInputs.push(parts.join("+"));
+      }
+      const profiles = backend?._options?.profiles;
+      settings = {
+        scanInputs,
+        deepDomScan: Boolean(profileOpts.scanning?.deepDomScan),
+        layoutAwareScan: Boolean(profileOpts.scanning?.layoutAwareScan),
+        scanOnDoubleClick: Boolean(profileOpts.scanning?.scanOnDoubleClick),
+        selectText: profileOpts.scanning?.selectText !== false,
+        popupDisplayMode: String(profileOpts.general?.popupDisplayMode || "default"),
+        popupScalingFactor:
+          typeof profileOpts.general?.popupScalingFactor === "number" ? profileOpts.general.popupScalingFactor : 1,
+        resultOutputMode: String(profileOpts.general?.resultOutputMode || "group"),
+        hasCustomPopupCss: Boolean(String(profileOpts.general?.customPopupCss || "").trim()),
+        profileCount: Array.isArray(profiles) ? profiles.length : 1,
+      };
+    }
+
+    /** @type {import("../../types/runtime.js").DiagnosticsExtensionInfo[]} */
+    const extensions = [];
+    try {
+      const {AddonManager} =
+        /** @type {{AddonManager: {getAddonsByTypes(types: string[]): Promise<Array<{id?: string, name?: string, version?: string, isActive?: boolean}>>}}} */ (
+          ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs")
+        );
+      const addons = await AddonManager.getAddonsByTypes(["extension"]);
+      for (const addon of addons || []) {
+        if (!addon?.isActive || !addon.id || addon.id === this.pluginId) continue;
+        extensions.push({
+          id: String(addon.id),
+          name: String(addon.name || addon.id),
+          version: String(addon.version || ""),
+        });
+      }
+      extensions.sort((a, b) => a.name.localeCompare(b.name));
+    } catch {}
 
     const ankiEnabled = Boolean(profileOpts?.anki?.enable);
     const ankiServer = sanitizeAnkiServerUrl(profileOpts?.anki?.server || backend?._anki?.server || "");
@@ -602,6 +731,7 @@ export class YomitanHost {
           error: null,
         };
       } catch (error) {
+        this.recordError("anki", error);
         anki = {
           enabled: true,
           status: "error",
@@ -632,10 +762,15 @@ export class YomitanHost {
       environment: {
         pluginId: this.pluginId,
         pluginVersion: this.pluginVersion,
+        upstreamRevision: "",
         zoteroVersion: typeof Zotero !== "undefined" ? String(Zotero.version || "") : "",
+        geckoVersion,
         platform: this.platformInfo,
+        devicePixelRatio,
+        theme,
         uiLocale: this.uiLocale,
         menuMode: this.menuMode,
+        mainWindows,
         enabled,
         language,
       },
@@ -643,12 +778,18 @@ export class YomitanHost {
         ready: this._backendReady,
         storageConfigured: Boolean(storagePath),
         storageExists,
+        storageBytes,
         storageKeyCount,
+        idbUsageBytes,
+        idbQuotaBytes,
         activeContexts: this._contexts.size,
         openPopups: this._popupManager._popupWindows.size,
       },
       dictionaries,
       readers,
+      settings,
+      extensions,
+      recentErrors,
       anki,
       apis,
     };

@@ -218,6 +218,9 @@ export interface VirtualTab {
 
 export interface YomitanBackendLike {
   prepare(): Promise<void>;
+  _options?: {
+    profiles?: unknown[];
+  };
   _dictionaryDatabase?: {
     isPrepared?(): boolean;
     close?(): Promise<void> | void;
@@ -246,6 +249,8 @@ export interface YomitanProfileOptions {
     popupHeight?: number;
     popupScalingFactor?: number;
     popupDisplayMode?: string;
+    resultOutputMode?: string;
+    customPopupCss?: string;
     popupFullWidthPosition?: string;
     popupHorizontalTextPosition?: string;
     popupVerticalTextPosition?: string;
@@ -294,6 +299,26 @@ export interface DiagnosticsReaderInfo {
   type: string;
   subWindows: number;
   attachedHandles: number;
+  windowMode: "main" | "detached";
+}
+
+export interface DiagnosticsExtensionInfo {
+  id: string;
+  name: string;
+  version: string;
+}
+
+export interface DiagnosticsSettingsSummary {
+  scanInputs: string[];
+  deepDomScan: boolean;
+  layoutAwareScan: boolean;
+  scanOnDoubleClick: boolean;
+  selectText: boolean;
+  popupDisplayMode: string;
+  popupScalingFactor: number;
+  resultOutputMode: string;
+  hasCustomPopupCss: boolean;
+  profileCount: number;
 }
 
 export interface DiagnosticsAnkiStatus {
@@ -314,10 +339,15 @@ export interface DiagnosticsReport {
   environment: {
     pluginId: string;
     pluginVersion: string;
+    upstreamRevision: string;
     zoteroVersion: string;
+    geckoVersion: string;
     platform: PlatformInfo;
+    devicePixelRatio: number;
+    theme: string;
     uiLocale: string;
     menuMode: string;
+    mainWindows: number;
     enabled: boolean;
     language: string;
   };
@@ -325,12 +355,18 @@ export interface DiagnosticsReport {
     ready: boolean;
     storageConfigured: boolean;
     storageExists: boolean;
+    storageBytes: number | null;
     storageKeyCount: number;
+    idbUsageBytes: number | null;
+    idbQuotaBytes: number | null;
     activeContexts: number;
     openPopups: number;
   };
   dictionaries: DiagnosticsDictionaryInfo[];
   readers: DiagnosticsReaderInfo[];
+  settings: DiagnosticsSettingsSummary | null;
+  extensions: DiagnosticsExtensionInfo[];
+  recentErrors: string[];
   anki: DiagnosticsAnkiStatus;
   apis: DiagnosticsApiCheck[];
 }

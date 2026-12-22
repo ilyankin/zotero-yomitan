@@ -21,6 +21,48 @@ export function sanitizeAnkiServerUrl(rawUrl) {
 }
 
 /**
+ * Redact local home directory paths, URL credentials, and query secrets from
+ * error strings before placing them in a shareable diagnostics report.
+ *
+ * @param {unknown} raw
+ * @returns {string}
+ */
+export function sanitizeDiagnosticText(raw) {
+  let text = String(raw ?? "")
+    .replace(/\r?\n+/g, " | ")
+    .trim();
+  if (!text) return "";
+  text = text
+    .replace(/(file:\/\/)?\/Users\/[^/\s"')]+/g, "$1/Users/<user>")
+    .replace(/(file:\/\/)?\/home\/[^/\s"')]+/g, "$1/home/<user>")
+    .replace(/([A-Za-z]:\\Users\\)[^\\\s"')]+/g, "$1<user>")
+    .replace(/(https?:\/\/)[^/\s@]+@/gi, "$1<redacted>@")
+    .replace(/([?&](?:api[-_]?key|key|token|secret|password|auth)=)[^&\s"')]+/gi, "$1<redacted>")
+    .replace(/("(?:apiKey|key|token|secret|password)"\s*:\s*")[^"]+(")/gi, "$1<redacted>$2");
+  if (text.length > 400) {
+    text = text.slice(0, 397) + "...";
+  }
+  return text;
+}
+
+/**
+ * @param {number | null | undefined} bytes
+ * @returns {string}
+ */
+export function formatBytes(bytes) {
+  if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes < 0) return "unknown";
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  const units = ["KB", "MB", "GB"];
+  let value = bytes / 1024;
+  let unitIdx = 0;
+  while (value >= 1024 && unitIdx < units.length - 1) {
+    value /= 1024;
+    unitIdx++;
+  }
+  return `${value.toFixed(value >= 100 ? 0 : 1)} ${units[unitIdx]}`;
+}
+
+/**
  * Format a collected diagnostics report into sanitized Markdown suitable for
  * pasting into a GitHub issue. Never includes secrets or personal paths.
  *
@@ -28,25 +70,56 @@ export function sanitizeAnkiServerUrl(rawUrl) {
  * @returns {string}
  */
 export function formatDiagnosticsMarkdown(report) {
+  const env = report.environment;
+  const backend = report.backend;
+  const geckoSuffix = env.geckoVersion ? ` (Gecko ${env.geckoVersion})` : "";
+  const upstreamLine = env.upstreamRevision ? `- **Upstream Yomitan:** \`${env.upstreamRevision}\`` : null;
+  const storageSizeSuffix =
+    backend.storageExists && typeof backend.storageBytes === "number" ? `, ${formatBytes(backend.storageBytes)}` : "";
+  const idbLine =
+    typeof backend.idbUsageBytes === "number"
+      ? `- **IndexedDB Usage:** ${formatBytes(backend.idbUsageBytes)}${typeof backend.idbQuotaBytes === "number" ? ` / ${formatBytes(backend.idbQuotaBytes)}` : ""}`
+      : null;
+
   const lines = [
     "### Yomitan for Zotero — Diagnostics Report",
     "",
     "#### Environment",
-    `- **Plugin:** ${report.environment.pluginId} v${report.environment.pluginVersion}`,
-    `- **Zotero:** ${report.environment.zoteroVersion || "unknown"}`,
-    `- **Platform:** ${report.environment.platform.os} (${report.environment.platform.arch})`,
-    `- **UI Locale:** ${report.environment.uiLocale}`,
-    `- **Menu Integration:** ${report.environment.menuMode}`,
-    `- **Yomitan Enabled:** ${report.environment.enabled ? "yes" : "no"} (language: \`${report.environment.language}\`)`,
+    `- **Plugin:** ${env.pluginId} v${env.pluginVersion}`,
+    ...(upstreamLine ? [upstreamLine] : []),
+    `- **Zotero:** ${env.zoteroVersion || "unknown"}${geckoSuffix}`,
+    `- **Platform:** ${env.platform.os} (${env.platform.arch}), DPR ${env.devicePixelRatio}x, theme \`${env.theme}\``,
+    `- **UI Locale:** ${env.uiLocale}`,
+    `- **Menu Integration:** ${env.menuMode} (${env.mainWindows} main window(s))`,
+    `- **Yomitan Enabled:** ${env.enabled ? "yes" : "no"} (language: \`${env.language}\`)`,
     "",
     "#### Backend & Storage",
-    `- **Backend Ready:** ${report.backend.ready ? "yes" : "no"}`,
-    `- **Storage File:** ${report.backend.storageConfigured ? (report.backend.storageExists ? "present" : "not created yet") : "unconfigured"} (${report.backend.storageKeyCount} keys)`,
-    `- **Runtime Contexts:** ${report.backend.activeContexts} active, ${report.backend.openPopups} popup window(s)`,
+    `- **Backend Ready:** ${backend.ready ? "yes" : "no"}`,
+    `- **Storage File:** ${backend.storageConfigured ? (backend.storageExists ? "present" : "not created yet") : "unconfigured"} (${backend.storageKeyCount} keys${storageSizeSuffix})`,
+    ...(idbLine ? [idbLine] : []),
+    `- **Runtime Contexts:** ${backend.activeContexts} active, ${backend.openPopups} popup window(s)`,
     "",
-    `#### Dictionaries (${report.dictionaries.length})`,
+    "#### AnkiConnect",
   ];
 
+  if (!report.anki.enabled) {
+    lines.push("- **Status:** disabled");
+  } else if (report.anki.status === "ok") {
+    lines.push(
+      `- **Status:** reachable (API v${report.anki.version ?? "?"})${report.anki.server ? ` at \`${report.anki.server}\`` : ""}`,
+    );
+  } else {
+    lines.push(
+      `- **Status:** error${report.anki.server ? ` at \`${report.anki.server}\`` : ""} — ${sanitizeDiagnosticText(report.anki.error) || "unreachable"}`,
+    );
+  }
+
+  lines.push("", "#### Zotero API Self-Check");
+  for (const check of report.apis) {
+    lines.push(`- \`${check.name}\`: ${check.available ? "PASS" : "MISSING"}`);
+  }
+
+  lines.push("", `<details><summary>Dictionaries (${report.dictionaries.length})</summary>`, "");
   if (report.dictionaries.length === 0) {
     lines.push("- _(none installed)_");
   } else {
@@ -56,35 +129,55 @@ export function formatDiagnosticsMarkdown(report) {
       lines.push(`- **${dict.title}**${rev} (${state})`);
     }
   }
+  lines.push("", "</details>");
 
-  lines.push("", `#### Open Readers (${report.readers.length})`);
+  lines.push("", `<details><summary>Open Readers (${report.readers.length})</summary>`, "");
   if (report.readers.length === 0) {
     lines.push("- _(no readers open)_");
   } else {
     for (const [index, reader] of report.readers.entries()) {
+      const mode = reader.windowMode ? `, ${reader.windowMode} window` : "";
       lines.push(
-        `- Reader #${index + 1}: \`${reader.type}\` — ${reader.attachedHandles}/${reader.subWindows} sub-window(s) attached`,
+        `- Reader #${index + 1}: \`${reader.type}\` (${reader.attachedHandles}/${reader.subWindows} sub-window(s) attached${mode})`,
       );
     }
   }
+  lines.push("", "</details>");
 
-  lines.push("", "#### AnkiConnect");
-  if (!report.anki.enabled) {
-    lines.push("- **Status:** disabled");
-  } else if (report.anki.status === "ok") {
+  if (report.settings) {
+    const s = report.settings;
     lines.push(
-      `- **Status:** reachable (API v${report.anki.version ?? "?"})${report.anki.server ? ` at \`${report.anki.server}\`` : ""}`,
+      "",
+      "<details><summary>Scanning &amp; Popup Settings</summary>",
+      "",
+      `- **Scan Inputs:** ${s.scanInputs.length > 0 ? s.scanInputs.map((v) => `\`${v}\``).join(", ") : "_(none)_"}`,
+      `- **Deep DOM Scan:** ${s.deepDomScan ? "yes" : "no"} | **Layout-Aware:** ${s.layoutAwareScan ? "yes" : "no"} | **Double-Click:** ${s.scanOnDoubleClick ? "yes" : "no"} | **Highlight:** ${s.selectText ? "yes" : "no"}`,
+      `- **Popup Mode:** \`${s.popupDisplayMode}\` (scale ${s.popupScalingFactor}x, output \`${s.resultOutputMode}\`)`,
+      `- **Custom Popup CSS:** ${s.hasCustomPopupCss ? "yes" : "no"} | **Profiles:** ${s.profileCount}`,
+      "",
+      "</details>",
     );
+  }
+
+  lines.push("", `<details><summary>Other Active Zotero Extensions (${report.extensions.length})</summary>`, "");
+  if (report.extensions.length === 0) {
+    lines.push("- _(none)_");
   } else {
-    lines.push(
-      `- **Status:** error${report.anki.server ? ` at \`${report.anki.server}\`` : ""} — ${report.anki.error || "unreachable"}`,
-    );
+    for (const ext of report.extensions) {
+      lines.push(`- **${ext.name}** (\`${ext.id}\`) v${ext.version || "?"}`);
+    }
   }
+  lines.push("", "</details>");
 
-  lines.push("", "#### Zotero API Self-Check");
-  for (const check of report.apis) {
-    lines.push(`- \`${check.name}\`: ${check.available ? "PASS" : "MISSING"}`);
+  lines.push("", `<details><summary>Recent Plugin Errors (${report.recentErrors.length})</summary>`, "");
+  if (report.recentErrors.length === 0) {
+    lines.push("- _(no recent errors recorded)_");
+  } else {
+    for (const err of report.recentErrors) {
+      lines.push(`- ${sanitizeDiagnosticText(err)}`);
+    }
   }
+  lines.push("", "</details>");
 
   lines.push("", `_Generated at ${report.generatedAt}_`);
   return lines.join("\n");
