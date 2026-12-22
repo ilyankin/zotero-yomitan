@@ -41,11 +41,11 @@
     "verify:licenses": "node scripts/verify-package.mjs licenses",
     "verify:bundle": "node scripts/verify-package.mjs bundle",
     "test:visual": "npm run build && node tests/zotero.mjs --visual",
-    "verify:anki": "npm run test:integration",
-    "verify:upstream-parity": "npm run test:integration",
-    "verify:lifecycle": "npm run test:integration",
-    "verify:performance": "npm run test:integration",
-    "verify:storage": "node --test tests/unit/storage.test.mjs && npm run test:integration"
+    "verify:anki": "npm run build && node tests/zotero.mjs --only=anki",
+    "verify:upstream-parity": "npm run build && node tests/zotero.mjs --only=parity",
+    "verify:lifecycle": "npm run build && node tests/zotero.mjs --only=lifecycle",
+    "verify:performance": "npm run build && node tests/zotero.mjs --only=performance",
+    "verify:storage": "node --test tests/unit/storage.test.mjs && npm run build && node tests/zotero.mjs --only=storage"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

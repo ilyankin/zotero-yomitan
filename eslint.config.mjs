@@ -144,6 +144,7 @@ export default [
         FIXTURE_SNAPSHOT: "readonly",
         FIXTURE_VERTICAL_EPUB: "readonly",
         MOCK_HTTP_BASE: "readonly",
+        TEST_ONLY: "readonly",
       },
     },
     rules: {

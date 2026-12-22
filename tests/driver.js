@@ -580,6 +580,152 @@ async function testSnapshot(mainWin, doc) {
   return {snapshotReaderType, snapshotHoverTerm, snapshotHighlightCount, snapshotSelectionTerm, snapshotDeepLink};
 }
 
+async function testTabUnloadReattach(mainWin, doc) {
+  const epubReader = (Zotero.Reader._readers || []).find((r) => r.type === "epub");
+  const epubTabId =
+    (epubReader && mainWin.Zotero_Tabs?.getTabIDByItemID?.(epubReader.itemID)) || epubReader?.tabID || null;
+  if (!epubReader || !epubTabId || !mainWin.Zotero_Tabs?.unload || !mainWin.Zotero_Tabs?.select) {
+    throw new Error("Expected open EPUB reader tab for unload/reattach check");
+  }
+  const otherTabId = (mainWin.Zotero_Tabs._tabs || []).find((t) => t.id !== epubTabId)?.id || "zotero-pane";
+  mainWin.Zotero_Tabs.select(otherTabId);
+  mainWin.Zotero_Tabs.unload(epubTabId);
+  await waitFor(
+    () => !Zotero.Reader.getByTabID?.(epubTabId) && !(Zotero.Reader._readers || []).some((r) => r.tabID === epubTabId),
+    10000,
+    80,
+    "EPUB tab unload",
+  );
+
+  // Return to the unloaded tab WITHOUT manually calling attachToReader; plugin Notifier must reattach automatically.
+  mainWin.Zotero_Tabs.select(epubTabId);
+  const reloadedTarget = await waitFor(
+    () => {
+      const reloaded = Zotero.Reader.getByTabID?.(epubTabId);
+      if (!reloaded?._iframeWindow) return null;
+      for (const cw of Zotero.Yomitan._collectAllSubWindows(reloaded._iframeWindow)) {
+        try {
+          const p1 = cw?.document?.getElementById("p1");
+          const handle = Zotero.Yomitan.getReaderHandle(cw);
+          if (p1 && handle) {
+            const rect = p1.getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) return {win: cw, p1, handle};
+          }
+        } catch {}
+      }
+      return null;
+    },
+    15000,
+    100,
+    "automatic Yomitan reattach after Zotero tab unload/reload",
+  );
+
+  const range = reloadedTarget.win.document.createRange();
+  range.setStart(reloadedTarget.p1.firstChild, 0);
+  range.setEnd(reloadedTarget.p1.firstChild, 1);
+  const rect = range.getBoundingClientRect();
+  reloadedTarget.handle.scanAt(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  await waitFor(
+    () => getFirstHeadwordText(getPopupFrame(doc)?.contentDocument) === "打ち込む",
+    10000,
+    80,
+    "lookup after Zotero tab unload/reload",
+  );
+  Zotero.Yomitan.hidePopupForWindow(mainWin);
+  return true;
+}
+
+async function runTemplateParity(settingsWin) {
+  const ankiTemplates = settingsWin.__yomitanSettings.ankiTemplatesController;
+  ankiTemplates._renderTextInput.value = "打ち込んでいた。";
+  await ankiTemplates._validate(ankiTemplates._renderResult, "{expression}", true, false);
+  const templateRendererReady = ankiTemplates._renderResult.textContent.trim() === "打ち込む";
+
+  const templateRendererProxy = ankiTemplates._ankiNoteBuilder._templateRenderer;
+  const templateParityResults = [];
+  for (const item of templateCorpus.cases) {
+    const renderData = {
+      ...templateCorpus.data,
+      marker: item.marker,
+      commonData: {
+        ...templateCorpus.data.commonData,
+        dictionaryStylesMap: new settingsWin.Map(),
+      },
+    };
+    const {result} = await templateRendererProxy.render(item.template, renderData, "ankiNote");
+    templateParityResults.push({name: item.name, result});
+  }
+  await IOUtils.writeJSON(PathUtils.join(EXPECTED_PROFILE, "templates.json"), templateParityResults);
+  return templateRendererReady;
+}
+
+async function runPopupLeakCheck(mainWin, doc) {
+  await Zotero.Yomitan.lookupTextInPopup(mainWin, "打ち込んでいた。", {
+    left: 100,
+    top: 100,
+    right: 160,
+    bottom: 130,
+  });
+  await waitFor(() => getFirstHeadwordText(getPopupFrame(doc)?.contentDocument), 10000, 80, "popup warmup");
+  const frame = getPopupFrame(doc);
+  const contextCount = Zotero.Yomitan._contexts.size;
+  for (let i = 0; i < 25; i++) {
+    await Zotero.Yomitan.lookupTextInPopup(mainWin, i % 2 ? "打ち込んでいた。" : "内容", {
+      left: 100,
+      top: 100,
+      right: 160,
+      bottom: 130,
+    });
+    if (i % 5 === 4) Zotero.Yomitan.hidePopupForWindow(mainWin);
+  }
+  if (
+    frame !== getPopupFrame(doc) ||
+    Zotero.Yomitan._contexts.size !== contextCount ||
+    Zotero.Yomitan._popupManager._popupWindows.size !== 1
+  ) {
+    throw new Error("Popup contexts grew on repeated lookup");
+  }
+  return true;
+}
+
+async function runAnkiContract(backend) {
+  const anki = backend._anki;
+  const prevAnkiEnabled = anki.enabled;
+  const prevAnkiServer = anki.server;
+  const prevAnkiKey = anki.apiKey;
+  let ankiVersion;
+  let ankiDecks;
+  let ankiNoteId;
+  let ankiRedirectStatus = 0;
+  try {
+    anki.enabled = true;
+    anki.server = `${MOCK_HTTP_BASE}/anki`;
+    anki.apiKey = "secret-test-key";
+    anki._remoteVersion = 0;
+    ankiVersion = await anki.getVersion();
+    ankiDecks = await anki.getDeckNames();
+    ankiNoteId = await anki.addNote({
+      deckName: "Japanese",
+      modelName: "Basic",
+      fields: {Front: "打ち込む", Back: "to type"},
+      tags: ["yomitan-zotero"],
+    });
+
+    // Verify followRedirects: false blocks 302 redirects on AnkiConnect.
+    anki.server = `${MOCK_HTTP_BASE}/anki-redirect`;
+    try {
+      await anki._invoke("version", {});
+    } catch (err) {
+      ankiRedirectStatus = Number(err?.data?.status || 0);
+    }
+  } finally {
+    anki.enabled = prevAnkiEnabled;
+    anki.server = prevAnkiServer;
+    anki.apiKey = prevAnkiKey;
+  }
+  return {ankiVersion, ankiDecks, ankiNoteId, ankiRedirectStatus};
+}
+
 async function verifyTranslator(backend, win) {
   const translator = backend._translator;
   const results = [];
@@ -768,27 +914,21 @@ async function exercise() {
       80,
       "persisted lookup after restart",
     );
-    const timings = await verifyTranslator(backend, mainWin);
-    const frame = getPopupFrame(doc);
-    const contextCount = Zotero.Yomitan._contexts.size;
-    for (let i = 0; i < 25; i++) {
-      await Zotero.Yomitan.lookupTextInPopup(mainWin, i % 2 ? "打ち込んでいた。" : "内容", {
-        left: 100,
-        top: 100,
-        right: 160,
-        bottom: 130,
-      });
-      if (i % 5 === 4) Zotero.Yomitan.hidePopupForWindow(mainWin);
-    }
-    if (
-      frame !== getPopupFrame(doc) ||
-      Zotero.Yomitan._contexts.size !== contextCount ||
-      Zotero.Yomitan._popupManager._popupWindows.size !== 1
-    )
-      throw new Error("Popup contexts grew on repeated lookup");
     const local = await Zotero.Yomitan.storageLocal.getAll();
     const session = Zotero.Yomitan.storageSession.getAll();
     const persistedSettings = local.testPersistence === "日本語" && !("testPersistence" in session);
+    if (TEST_ONLY === "storage") {
+      await finish({
+        persistedSettings,
+        version: Zotero.version,
+        pid: Services.appinfo.processID,
+        persistedDictionaryCount: dicts.length,
+        persistedLookupTerm,
+      });
+      return;
+    }
+    const timings = await verifyTranslator(backend, mainWin);
+    await runPopupLeakCheck(mainWin, doc);
     const lifecycle = await cyclePlugin(mainWin);
     const reloadedDictionaries = await Zotero.Yomitan._backend._dictionaryDatabase.getDictionaryInfo();
     await finish({
@@ -867,6 +1007,92 @@ async function exercise() {
     50,
     "import status clear",
   );
+
+  if (TEST_ONLY === "parity") {
+    const templateRendererReady = await runTemplateParity(settingsWin);
+    const timings = await verifyTranslator(Zotero.Yomitan._backend, mainWin);
+    await finish({
+      version: Zotero.version,
+      pid: Services.appinfo.processID,
+      importedTitle,
+      dictionaryCountInUi,
+      templateRendererReady,
+      ...timings,
+    });
+    return;
+  }
+  if (TEST_ONLY === "performance") {
+    const timings = await verifyTranslator(Zotero.Yomitan._backend, mainWin);
+    const popupLeakFree = await runPopupLeakCheck(mainWin, doc);
+    await finish({
+      version: Zotero.version,
+      pid: Services.appinfo.processID,
+      popupLeakFree,
+      ...timings,
+    });
+    return;
+  }
+  if (TEST_ONLY === "storage") {
+    await Zotero.Yomitan.storageLocal.set({testPersistence: "日本語"});
+    Zotero.Yomitan.storageSession.set({testPersistence: true});
+    await finish({
+      version: Zotero.version,
+      pid: Services.appinfo.processID,
+      importedTitle,
+      dictionaryCountInUi,
+    });
+    return;
+  }
+  if (TEST_ONLY === "lifecycle") {
+    await openAttachmentReader(mainWin, FIXTURE_EPUB);
+    const tabUnloadReattach = await testTabUnloadReattach(mainWin, doc);
+    const readerLifecycle = await cyclePlugin(mainWin);
+    await finish({
+      version: Zotero.version,
+      pid: Services.appinfo.processID,
+      tabUnloadReattach,
+      readerLifecycle,
+    });
+    return;
+  }
+  if (TEST_ONLY === "anki") {
+    const settingsController = settingsWin.__yomitanSettings.settingsController;
+    const fullOptions = JSON.parse(JSON.stringify(await settingsController.getOptionsFull()));
+    const profileOpts = fullOptions.profiles[0].options;
+    profileOpts.general.customPopupCss = ":root { --yomitan-test-profile: applied; }";
+    const dictionary = profileOpts.dictionaries.find((d) => d.name === "Test Dictionary");
+    dictionary.styles = (dictionary.styles || "") + "\n.definition-item-inner { --yomitan-test-dictionary: applied; }";
+    profileOpts.anki.enable = true;
+    profileOpts.anki.server = `${MOCK_HTTP_BASE}/anki`;
+    profileOpts.anki.apiKey = "secret-test-key";
+    profileOpts.anki.checkForDuplicates = true;
+    profileOpts.anki.screenshot.format = "png";
+    if (Array.isArray(profileOpts.anki.cardFormats) && profileOpts.anki.cardFormats.length > 0) {
+      profileOpts.anki.cardFormats[0].deck = "Japanese";
+      profileOpts.anki.cardFormats[0].model = "Basic";
+      profileOpts.anki.cardFormats[0].fields = {
+        Front: {value: "{expression}", overwriteMode: "coalesce"},
+        Back: {
+          value: "{sentence} | {document-title} | {url} | {screenshot} | {clipboard-text} | {audio}",
+          overwriteMode: "coalesce",
+        },
+      };
+    }
+    profileOpts.audio.enableDefaultAudioSources = false;
+    profileOpts.audio.sources = [{type: "custom", url: `${MOCK_HTTP_BASE}/anon-audio`, voice: ""}];
+    await settingsController.setAllSettings(fullOptions);
+    await sleep(200);
+    const epubRes = await testEpub(mainWin, doc);
+    const ankiContract = await runAnkiContract(Zotero.Yomitan._backend);
+    await finish({
+      version: Zotero.version,
+      pid: Services.appinfo.processID,
+      ...epubRes,
+      ...ankiContract,
+    });
+    return;
+  }
+
   await screenshotWindow(doc, settingsWin, "settings.png");
 
   // Verify "Get recommended dictionaries..." loads and renders items for the selected language (ja & en).
@@ -925,28 +1151,8 @@ async function exercise() {
   langSelect.dispatchEvent(new settingsWin.Event("change", {bubbles: true}));
   await sleep(250);
 
-  // Verify full Anki template rendering pipeline (AnkiTemplatesController -> TemplateRendererProxy -> template-renderer.html).
-  const ankiTemplates = settingsWin.__yomitanSettings.ankiTemplatesController;
-  ankiTemplates._renderTextInput.value = "打ち込んでいた。";
-  await ankiTemplates._validate(ankiTemplates._renderResult, "{expression}", true, false);
-  const templateRendererReady = ankiTemplates._renderResult.textContent.trim() === "打ち込む";
-
-  // Run differential Anki Handlebars template parity corpus through live template-renderer.html iframe.
-  const templateRendererProxy = ankiTemplates._ankiNoteBuilder._templateRenderer;
-  const templateParityResults = [];
-  for (const item of templateCorpus.cases) {
-    const renderData = {
-      ...templateCorpus.data,
-      marker: item.marker,
-      commonData: {
-        ...templateCorpus.data.commonData,
-        dictionaryStylesMap: new settingsWin.Map(),
-      },
-    };
-    const {result} = await templateRendererProxy.render(item.template, renderData, "ankiNote");
-    templateParityResults.push({name: item.name, result});
-  }
-  await IOUtils.writeJSON(PathUtils.join(EXPECTED_PROFILE, "templates.json"), templateParityResults);
+  // Verify full Anki template rendering pipeline + differential parity corpus through live template-renderer.html.
+  const templateRendererReady = await runTemplateParity(settingsWin);
 
   // Verify browser-only sections & controls stay hidden even in Advanced mode.
   const advCheckbox = settingsWin.document.getElementById("advanced-checkbox");
@@ -1055,6 +1261,9 @@ async function exercise() {
   // Test EPUB Shift+Hover, Highlight, Selected text, Structured Content, and live DisplayAnki Add Note.
   const epubRes = await testEpub(mainWin, doc);
 
+  // Verify automatic scanner reattachment after Zotero unloads and reloads an EPUB tab.
+  const tabUnloadReattach = await testTabUnloadReattach(mainWin, doc);
+
   // Disable Anki again so Phase 2 persistence test stays independent of the mock server.
   profileOpts.anki.enable = false;
   await settingsController.setAllSettings(fullOptions);
@@ -1086,40 +1295,7 @@ async function exercise() {
 
   // Verify native Zotero.HTTP.request transport for AnkiConnect, RequestBuilder.fetchAnonymous, and local audio.
   const backend = Zotero.Yomitan._backend;
-  const anki = backend._anki;
-  const prevAnkiEnabled = anki.enabled;
-  const prevAnkiServer = anki.server;
-  const prevAnkiKey = anki.apiKey;
-  let ankiVersion;
-  let ankiDecks;
-  let ankiNoteId;
-  let ankiRedirectStatus = 0;
-  try {
-    anki.enabled = true;
-    anki.server = `${MOCK_HTTP_BASE}/anki`;
-    anki.apiKey = "secret-test-key";
-    anki._remoteVersion = 0;
-    ankiVersion = await anki.getVersion();
-    ankiDecks = await anki.getDeckNames();
-    ankiNoteId = await anki.addNote({
-      deckName: "Japanese",
-      modelName: "Basic",
-      fields: {Front: "打ち込む", Back: "to type"},
-      tags: ["yomitan-zotero"],
-    });
-
-    // Verify followRedirects: false blocks 302 redirects on AnkiConnect.
-    anki.server = `${MOCK_HTTP_BASE}/anki-redirect`;
-    try {
-      await anki._invoke("version", {});
-    } catch (err) {
-      ankiRedirectStatus = Number(err?.data?.status || 0);
-    }
-  } finally {
-    anki.enabled = prevAnkiEnabled;
-    anki.server = prevAnkiServer;
-    anki.apiKey = prevAnkiKey;
-  }
+  const {ankiVersion, ankiDecks, ankiNoteId, ankiRedirectStatus} = await runAnkiContract(backend);
 
   // Verify RequestBuilder.fetchAnonymous (2 calls to verify Set-Cookie is never stored/replayed) and auto UA policy.
   const anonResp1 = await backend._requestBuilder.fetchAnonymous(`${MOCK_HTTP_BASE}/anon-audio`, {method: "GET"});
@@ -1295,6 +1471,7 @@ async function exercise() {
   const readerLifecycle = await cyclePlugin(mainWin);
   await finish({
     readerLifecycle,
+    tabUnloadReattach,
     version: Zotero.version,
     pid: Services.appinfo.processID,
     settingsLoaded: true,
