@@ -153,7 +153,7 @@ export function verifySize(files) {
   const limits = new Map(
     Object.entries({
       "background.js": 3100000,
-      "bootstrap.js": 145000,
+      "bootstrap.js": 155000,
       "settings.js": 3800000,
       "popup.js": 1100000,
       "popup-preview.js": 1500000,

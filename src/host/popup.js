@@ -10,7 +10,10 @@ import {isDeadObject, isWindowAlive} from "./platform.js";
  *   readyPromise: Promise<import("../../types/runtime.js").PopupController>,
  *   width: number,
  *   height: number,
- *   onUnload: () => void,
+ *   lastAnchorRect: import("../../types/runtime.js").AnchorRect | null,
+ *   lastLayout: import("../../types/runtime.js").PopupLayoutOptions,
+ *   cleanupListeners?: () => void,
+ *   onUnload?: () => void,
  * }} PopupEntry
  */
 
@@ -51,7 +54,11 @@ export class PopupManager {
     if (!win) return;
     const entry = this._popupByWindow.get(win);
     if (entry) {
-      if (isWindowAlive(win)) win.removeEventListener("unload", entry.onUnload);
+      if (typeof entry.cleanupListeners === "function") {
+        entry.cleanupListeners();
+      } else if (entry.onUnload && isWindowAlive(win)) {
+        win.removeEventListener("unload", entry.onUnload);
+      }
       try {
         entry.frame?.contentWindow?.__yomitanPopup?.clear?.();
       } catch {}
@@ -139,14 +146,66 @@ export class PopupManager {
       poll();
     });
 
+    const onHostKeyDown = (/** @type {KeyboardEvent} */ event) => {
+      if (event.key !== "Escape" || panel.state !== "open") return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.hidePopupForWindow(hostWindow);
+    };
+    const onHostPointerDown = (/** @type {Event} */ event) => {
+      if (panel.state !== "open") return;
+      const target = /** @type {Node | null} */ (event.target);
+      if (target && typeof target.nodeType === "number" && panel.contains(target)) return;
+      this.hidePopupForWindow(hostWindow);
+    };
+    const onHostTabSelect = () => {
+      if (panel.state === "open") {
+        this.hidePopupForWindow(hostWindow);
+      }
+    };
+    const onHostResize = () => {
+      if (panel.state !== "open" || !entry?.lastAnchorRect) return;
+      this._positionPopup(hostWindow, entry, entry.lastAnchorRect, entry.lastLayout);
+    };
+    const cleanupListeners = () => {
+      if (!isWindowAlive(hostWindow)) return;
+      hostWindow.removeEventListener("unload", onUnload);
+      hostWindow.removeEventListener("keydown", onHostKeyDown, true);
+      hostWindow.removeEventListener("pointerdown", onHostPointerDown, true);
+      hostWindow.removeEventListener("resize", onHostResize);
+      doc.removeEventListener("TabSelect", onHostTabSelect, true);
+    };
     const onUnload = () => this.removePopupForWindow(hostWindow);
-    entry = {panel, frame, readyPromise, width: 440, height: 340, onUnload};
+    entry = {
+      panel,
+      frame,
+      readyPromise,
+      width: 440,
+      height: 340,
+      lastAnchorRect: null,
+      lastLayout: {},
+      cleanupListeners,
+    };
     this._popupByWindow.set(hostWindow, entry);
     this._popupWindows.add(hostWindow);
     // Clean up automatically if hostWindow is a detached reader window.
     hostWindow.addEventListener("unload", onUnload, {once: true});
+    hostWindow.addEventListener("keydown", onHostKeyDown, true);
+    hostWindow.addEventListener("pointerdown", onHostPointerDown, true);
+    hostWindow.addEventListener("resize", onHostResize);
+    doc.addEventListener("TabSelect", onHostTabSelect, true);
     await readyPromise;
     return entry;
+  }
+
+  /**
+   * @param {PopupEntry} entry
+   * @param {string} theme
+   */
+  _applyPanelTheme(entry, theme) {
+    const isDark = theme === "dark" || theme === "zotero-dark";
+    entry.panel.style.colorScheme = isDark ? "dark" : "light";
+    entry.panel.style.borderColor = isDark ? "rgba(255, 255, 255, 0.16)" : "rgba(0, 0, 0, 0.18)";
   }
 
   /**
@@ -156,8 +215,10 @@ export class PopupManager {
    * @param {import("../../types/runtime.js").PopupLayoutOptions} [layout]
    */
   _positionPopup(hostWindow, entry, anchorRect, layout = {}) {
+    entry.lastAnchorRect = anchorRect;
+    entry.lastLayout = layout;
     const {panel, frame} = entry;
-    const {x, y, width} = computePopupGeometry({
+    const {x, y, width, height} = computePopupGeometry({
       windowBounds: {
         screenX: hostWindow.screenX,
         screenY: hostWindow.screenY,
@@ -169,6 +230,7 @@ export class PopupManager {
       layout,
     });
     frame.style.width = `${width}px`;
+    frame.style.height = `${height}px`;
 
     if (panel.state === "open") {
       panel.moveTo(x, y);
@@ -191,9 +253,11 @@ export class PopupManager {
 
     const entry = await this._ensurePopup(hostWindow);
     const controller = await entry.readyPromise;
+    const effectiveTheme = details?.state?.pageTheme || this._getEffectiveTheme(hostWindow);
     if (details?.state && !details.state.pageTheme) {
-      details.state.pageTheme = this._getEffectiveTheme(hostWindow);
+      details.state.pageTheme = effectiveTheme;
     }
+    this._applyPanelTheme(entry, effectiveTheme);
     const layout = await controller.showContent(details);
     this._positionPopup(hostWindow, entry, anchorRect, {...layout, writingMode: meta.writingMode});
     controller.onVisibilityChange?.(true);
@@ -212,9 +276,11 @@ export class PopupManager {
     this._onActiveWindow(hostWindow);
     const entry = await this._ensurePopup(hostWindow);
     const controller = await entry.readyPromise;
+    const effectiveTheme = extra.pageTheme || this._getEffectiveTheme(hostWindow);
+    this._applyPanelTheme(entry, effectiveTheme);
     const layout = await controller.lookupText(normalized, {
       ...extra,
-      pageTheme: extra.pageTheme || this._getEffectiveTheme(hostWindow),
+      pageTheme: effectiveTheme,
     });
     this._positionPopup(hostWindow, entry, anchorRect, {...layout, writingMode: extra.writingMode});
     controller.onVisibilityChange?.(true);
@@ -281,6 +347,9 @@ export class PopupManager {
     entry.height = height;
     entry.frame.style.width = `${width}px`;
     entry.frame.style.height = `${height}px`;
+    if (entry.panel.state === "open" && entry.lastAnchorRect) {
+      this._positionPopup(win, entry, entry.lastAnchorRect, entry.lastLayout);
+    }
   }
 
   cleanupAll() {

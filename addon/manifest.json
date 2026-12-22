@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Yomitan for Zotero",
-  "version": "0.2.0",
+  "version": "0.9.0",
   "description": "Unofficial Zotero port of the Yomitan popup dictionary for PDF, EPUB, and snapshot readers.",
   "author": "Yomitan for Zotero contributors",
   "homepage_url": "https://github.com/ilyankin/zotero-yomitan",
