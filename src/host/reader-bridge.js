@@ -36,12 +36,10 @@ export class ReaderBridge {
     this._attachedReaders = new WeakMap();
     /** @type {Set<AttachedReaderRecord>} */
     this._attachedReaderRecords = new Set();
-    /** @type {WeakSet<Window>} */
-    this._attachedReaderWindows = new WeakSet();
     /** @type {WeakSet<Document>} */
     this._attachedReaderDocuments = new WeakSet();
-    /** @type {WeakSet<Window>} */
-    this._watchedParentWindows = new WeakSet();
+    /** @type {WeakSet<Document>} */
+    this._watchedDocuments = new WeakSet();
     /** @type {WeakMap<Window, import("../../types/runtime.js").ReaderHandle>} */
     this._readerHandleByWin = new WeakMap();
   }
@@ -190,19 +188,18 @@ export class ReaderBridge {
    * @param {AttachedReaderRecord} record
    */
   _attachToDocumentWindow(targetWin, hostWindow, reader, readerType, record) {
-    if (!isWindowAlive(targetWin) || this._attachedReaderWindows.has(targetWin)) return;
+    if (!isWindowAlive(targetWin)) return;
     const doc = targetWin.document;
     if (!doc || isDeadObject(doc)) return;
     if (this._attachedReaderDocuments.has(doc)) return;
 
     const inject = () => {
-      if (record.disposed || !isWindowAlive(targetWin) || this._attachedReaderWindows.has(targetWin)) return;
+      if (record.disposed || !isWindowAlive(targetWin)) return;
       const curDoc = targetWin.document;
       if (!curDoc || isDeadObject(curDoc) || this._attachedReaderDocuments.has(curDoc)) return;
       if (curDoc.documentElement?.dataset?.yomitanAttached === "1") return;
       const href = String(targetWin.location?.href || "");
       if (href === "about:blank" && (!curDoc?.body || curDoc.body.childNodes.length === 0)) return;
-      this._attachedReaderWindows.add(targetWin);
       this._attachedReaderDocuments.add(curDoc);
       if (curDoc.documentElement?.dataset) {
         curDoc.documentElement.dataset.yomitanAttached = "1";
@@ -226,6 +223,9 @@ export class ReaderBridge {
             (attachedHandle || this._readerHandleByWin.get(targetWin))?.cleanup?.();
           } catch {}
           this._readerHandleByWin.delete(targetWin);
+          try {
+            this._attachedReaderDocuments.delete(curDoc);
+          } catch {}
           try {
             if (isWindowAlive(targetWin)) {
               delete targetWin.__yomitanReaderAttached;
@@ -293,10 +293,10 @@ export class ReaderBridge {
    * @param {AttachedReaderRecord} record
    */
   _watchNestedIframes(parentWin, hostWindow, reader, readerType, record) {
-    if (!isWindowAlive(parentWin) || this._watchedParentWindows.has(parentWin)) return;
+    if (!isWindowAlive(parentWin)) return;
     const doc = parentWin.document;
-    if (!doc || isDeadObject(doc) || !doc.documentElement) return;
-    this._watchedParentWindows.add(parentWin);
+    if (!doc || isDeadObject(doc) || !doc.documentElement || this._watchedDocuments.has(doc)) return;
+    this._watchedDocuments.add(doc);
     /** @type {WeakSet<Element>} */
     const observedIframes = new WeakSet();
     /** @type {WeakSet<Node>} */

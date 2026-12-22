@@ -11,10 +11,12 @@
     "ext/js/display/structured-content-generator.js": ["background.js", "popup.js", "template-renderer.js"],
     "ext/js/dom/css-style-applier.js": ["background.js", "template-renderer.js"],
     "ext/js/media/audio-system.js": ["popup.js", "settings.js"],
+    "ext/js/pages/settings/anki-controller.js": ["settings.js"],
     "ext/js/pages/settings/anki-deck-generator-controller.js": ["background.js", "settings.js"],
     "ext/js/pages/settings/backup-controller.js": ["settings.js"],
     "ext/js/pages/settings/dictionary-controller.js": ["settings.js"],
     "ext/js/pages/settings/dictionary-import-controller.js": ["settings.js"],
+    "ext/js/pages/settings/modal-controller.js": ["settings.js"],
     "ext/js/templates/template-renderer-proxy.js": ["popup.js", "settings.js"]
   },
   "assets": [

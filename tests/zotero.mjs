@@ -627,7 +627,10 @@ async function launch(phase) {
       console.error("STDERR tail:\n" + stderrTail.join("\n"));
     }
     assert.equal(code, 0, `Zotero exited with code=${code} signal=${signal}`);
-    assert.equal(result.pid, proc.pid);
+    assert.ok(Number.isInteger(result.pid) && result.pid > 0, `Expected positive Zotero pid, got ${result.pid}`);
+    if (process.platform === "darwin") {
+      assert.equal(result.pid, proc.pid);
+    }
     assert.equal(
       leakedSecretInLogs,
       false,

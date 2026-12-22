@@ -347,6 +347,20 @@ export function unregisterReaderEventListener(type, handler, zotero = defaultZot
   zotero.Reader.unregisterEventListener(type, handler);
 }
 
+/**
+ * @param {Document} doc
+ * @returns {Element | null}
+ */
+function findToolbarSlot(doc) {
+  return (
+    doc.getElementById("appearance")?.parentElement?.querySelector(":scope > .custom-sections") ||
+    doc.querySelector(".toolbar .custom-sections") ||
+    doc.querySelector(".custom-sections") ||
+    doc.querySelector(".toolbar .end") ||
+    doc.querySelector(".toolbar")
+  );
+}
+
 // renderToolbar is synchronous and is not replayed when enabling a plugin in an existing reader.
 /**
  * @param {ZoteroReaderLike | null | undefined} reader
@@ -354,8 +368,9 @@ export function unregisterReaderEventListener(type, handler, zotero = defaultZot
  */
 export function restoreReaderToolbar(reader, createButton) {
   const doc = getReaderRootWindow(reader)?.document;
-  const slot = doc?.getElementById("appearance")?.parentElement?.querySelector(":scope > .custom-sections");
-  if (!doc || !slot || slot.querySelector(".yomitan-toolbar-button")) return;
+  if (!doc || doc.querySelector(".yomitan-toolbar-button")) return;
+  const slot = findToolbarSlot(doc);
+  if (!slot) return;
   const section = doc.createElement("div");
   section.className = "section";
   section.append(createButton(doc));
@@ -368,6 +383,6 @@ export function clearReaderButtons(reader) {
   for (const button of doc?.querySelectorAll(".yomitan-toolbar-button, .yomitan-selection-lookup-button") || []) {
     const section = button.parentElement;
     button.remove();
-    if (section?.matches(".custom-sections > .section:empty")) section.remove();
+    if (section?.matches(".custom-sections > .section:empty, .toolbar .section:empty")) section.remove();
   }
 }

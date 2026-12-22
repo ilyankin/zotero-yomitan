@@ -296,26 +296,48 @@ async function testPdf(mainWin, doc) {
   const reader = await openAttachmentReader(mainWin, FIXTURE_PDF);
 
   // Wait for PDF.js textLayer span containing "English language" and attached Yomitan scanner.
-  const target = await waitFor(
-    () => {
-      const wins = Zotero.Yomitan._collectAllSubWindows(reader._iframeWindow);
-      for (const w of wins) {
-        const handle = Zotero.Yomitan.getReaderHandle(w);
-        if (!handle) continue;
-        const spans = w.document.querySelectorAll(".textLayer span");
-        for (const span of spans) {
-          if (span.textContent && span.textContent.includes("English")) {
-            const rect = span.getBoundingClientRect();
-            if (rect.width > 0 && rect.height > 0) return {win: w, span, handle};
+  let target;
+  try {
+    target = await waitFor(
+      () => {
+        const wins = Zotero.Yomitan._collectAllSubWindows(reader._iframeWindow);
+        for (const w of wins) {
+          const handle = Zotero.Yomitan.getReaderHandle(w);
+          if (!handle) continue;
+          const spans = w.document.querySelectorAll(".textLayer span");
+          for (const span of spans) {
+            if (span.textContent && span.textContent.includes("English")) {
+              const rect = span.getBoundingClientRect();
+              if (rect.width > 0 && rect.height > 0) return {win: w, span, handle};
+            }
           }
         }
-      }
-      return null;
-    },
-    20000,
-    120,
-    "PDF textLayer with Yomitan scanner",
-  );
+        return null;
+      },
+      20000,
+      120,
+      "PDF textLayer with Yomitan scanner",
+    );
+  } catch (err) {
+    const wins = Zotero.Yomitan._collectAllSubWindows(reader._iframeWindow);
+    const info = wins.map((w) => {
+      const spans = [...(w.document?.querySelectorAll?.(".textLayer span") || [])];
+      return {
+        href: String(w.location?.href || ""),
+        readyState: String(w.document?.readyState || ""),
+        hasHandle: Boolean(Zotero.Yomitan.getReaderHandle(w)),
+        attached: w.document?.documentElement?.dataset?.yomitanAttached || null,
+        pages: w.document?.querySelectorAll?.(".page")?.length || 0,
+        spans: spans.length,
+        sample: spans
+          .slice(0, 3)
+          .map((s) => s.textContent)
+          .join("|")
+          .slice(0, 80),
+      };
+    });
+    throw new Error(err.message + " | subWindows=" + JSON.stringify(info), {cause: err});
+  }
 
   // 1. Shift + Hover over "English"
   const textNode = target.span.firstChild;
@@ -799,12 +821,26 @@ async function cyclePlugin(win) {
       50,
       "reattached readers",
     );
-    await waitFor(
-      () => readerDocs.every((doc) => doc.querySelectorAll(".yomitan-toolbar-button").length === 1),
-      5000,
-      50,
-      "one toolbar button per reader",
-    );
+    try {
+      await waitFor(
+        () => readerDocs.every((doc) => doc.querySelectorAll(".yomitan-toolbar-button").length === 1),
+        5000,
+        50,
+        "one toolbar button per reader",
+      );
+    } catch (err) {
+      const info = (Zotero.Reader._readers || []).map((r) => {
+        const d = r._iframeWindow?.document;
+        return {
+          type: r.type,
+          buttons: d?.querySelectorAll?.(".yomitan-toolbar-button")?.length ?? -1,
+          hasAppearance: Boolean(d?.getElementById?.("appearance")),
+          customSections: d?.querySelectorAll?.(".custom-sections")?.length ?? -1,
+          toolbars: d?.querySelectorAll?.(".toolbar")?.length ?? -1,
+        };
+      });
+      throw new Error(err.message + " | readers=" + JSON.stringify(info), {cause: err});
+    }
     readerDocs[0].querySelector(".yomitan-toolbar-button").click();
     await waitFor(
       () =>

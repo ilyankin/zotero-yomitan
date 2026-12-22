@@ -652,14 +652,14 @@ describe("reader-adapter", () => {
 });
 
 describe("reader buttons after live enable", () => {
-  function makeMockToolbarDom({hasAppearance = true, hasSlot = true} = {}) {
+  function makeMockToolbarDom({hasAppearance = true, hasSlot = true, fallbackSelector = null} = {}) {
     const sections = [];
     const otherSection = {
       className: "section",
       children: [{id: "other", className: ""}],
       removed: false,
       matches(sel) {
-        return sel === ".custom-sections > .section:empty" && this.children.length === 0;
+        return sel === ".custom-sections > .section:empty, .toolbar .section:empty" && this.children.length === 0;
       },
       remove() {
         this.removed = true;
@@ -675,18 +675,17 @@ describe("reader buttons after live enable", () => {
       },
     };
     const slot = {
-      querySelector(sel) {
-        if (sel !== ".yomitan-toolbar-button") return null;
-        for (const s of sections) {
-          for (const c of s.children) {
-            if (c.className === "yomitan-toolbar-button") return c;
-          }
-        }
-        return null;
-      },
       append(section) {
         sections.push(section);
       },
+    };
+    const findYomitanButton = () => {
+      for (const s of sections) {
+        for (const c of s.children) {
+          if (c.className === "yomitan-toolbar-button") return c;
+        }
+      }
+      return null;
     };
     const doc = {
       getElementById(id) {
@@ -701,6 +700,11 @@ describe("reader buttons after live enable", () => {
             : null,
         };
       },
+      querySelector(sel) {
+        if (sel === ".yomitan-toolbar-button") return findYomitanButton();
+        if (fallbackSelector && sel === fallbackSelector) return slot;
+        return null;
+      },
       createElement(tag) {
         if (tag === "div") {
           const sec = {
@@ -712,7 +716,7 @@ describe("reader buttons after live enable", () => {
               this.children.push(child);
             },
             matches(sel) {
-              return sel === ".custom-sections > .section:empty" && this.children.length === 0;
+              return sel === ".custom-sections > .section:empty, .toolbar .section:empty" && this.children.length === 0;
             },
             remove() {
               this.removed = true;
@@ -770,15 +774,22 @@ describe("reader buttons after live enable", () => {
     assert.equal(otherSection.removed, false);
     assert.equal(selectionBtn.removed, true);
 
-    // Missing #appearance or parentElement or reader -> no-op
-    restoreReaderToolbar(
-      {_iframeWindow: {closed: false, document: makeMockToolbarDom({hasAppearance: false}).doc}},
-      createButton,
-    );
-    restoreReaderToolbar(
-      {_iframeWindow: {closed: false, document: makeMockToolbarDom({hasSlot: false}).doc}},
-      createButton,
-    );
+    // Fallback toolbar selectors for Zotero 7-9 readers without #appearance
+    for (const fallbackSelector of [".toolbar .custom-sections", ".custom-sections", ".toolbar .end", ".toolbar"]) {
+      const fb = makeMockToolbarDom({hasAppearance: false, fallbackSelector});
+      restoreReaderToolbar({_iframeWindow: {closed: false, document: fb.doc}}, createButton);
+      assert.equal(fb.sections.length, 2, `Expected restore via ${fallbackSelector}`);
+      clearReaderButtons({_iframeWindow: {closed: false, document: fb.doc}});
+      assert.equal(fb.sections.length, 1, `Expected cleanup via ${fallbackSelector}`);
+    }
+
+    // Missing #appearance, fallback slots, or reader -> no-op
+    const noSlot1 = makeMockToolbarDom({hasAppearance: false});
+    restoreReaderToolbar({_iframeWindow: {closed: false, document: noSlot1.doc}}, createButton);
+    assert.equal(noSlot1.sections.length, 1);
+    const noSlot2 = makeMockToolbarDom({hasSlot: false});
+    restoreReaderToolbar({_iframeWindow: {closed: false, document: noSlot2.doc}}, createButton);
+    assert.equal(noSlot2.sections.length, 1);
     restoreReaderToolbar(null, createButton);
     clearReaderButtons(null);
   });

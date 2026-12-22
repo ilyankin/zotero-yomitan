@@ -489,6 +489,23 @@ index 889a2067dd7f78799af47ecab117768c516b79db..998427dd1ceee9aee4a85b8710f8c363
                      break;
                  case 'none':
                      // audio handler expects audio url to always be present, empty string must be used instead of `new Audio()`
+diff --git a/ext/js/pages/settings/anki-controller.js b/ext/js/pages/settings/anki-controller.js
+index a4be5909c75c1919bac4cc8fafb77513eed151ad..978ccb000db709afb4e18c199dc8b565d3fe8fd3 100644
+--- a/ext/js/pages/settings/anki-controller.js
++++ b/ext/js/pages/settings/anki-controller.js
+@@ -420,9 +420,10 @@ export class AnkiController {
+             }
+             markers = [...new Set(markers.sort())];
+ 
+-            const fragment = document.createDocumentFragment();
++            const ownerDocument = container.ownerDocument || document;
++            const fragment = ownerDocument.createDocumentFragment();
+             for (const marker of markers) {
+-                const option = document.createElement('button');
++                const option = ownerDocument.createElement('button');
+                 option.textContent = marker;
+                 option.className = 'popup-menu-item popup-menu-item-thin';
+                 option.dataset.menuAction = 'setFieldMarker';
 diff --git a/ext/js/pages/settings/anki-deck-generator-controller.js b/ext/js/pages/settings/anki-deck-generator-controller.js
 index ef8266a8759b9f6dee5096f32d30a4ec15d987e7..000382b7765b66459c6fdf34d66363aa2e051401 100644
 --- a/ext/js/pages/settings/anki-deck-generator-controller.js
@@ -627,6 +644,19 @@ index 072529c6de86860f8ddb1d80d6892b8767f01ae1..a723ef6904cdd7ce4d9702be105178e2
              } catch (error) {
                  log.error(error);
              }
+diff --git a/ext/js/pages/settings/modal-controller.js b/ext/js/pages/settings/modal-controller.js
+index a17dc215f130b452abbc8ac5894d29cc912d96c4..df6956587093f1df5a2f7bb7db4a28b23b8cb56d 100644
+--- a/ext/js/pages/settings/modal-controller.js
++++ b/ext/js/pages/settings/modal-controller.js
+@@ -39,7 +39,7 @@ export class ModalController {
+         if (this._templateNames.length > 0) {
+             await this._templates.loadFromFiles(['/templates-modals.html']);
+             for (const name of this._templateNames) {
+-                const template = this._templates.getTemplateContent(name);
++                const template = this._templates.instantiateFragment(name);
+                 document.body.appendChild(template);
+             }
+         }
 diff --git a/ext/js/templates/template-renderer-proxy.js b/ext/js/templates/template-renderer-proxy.js
 index 1daffed3dd45b77ce5d129434db4a75c3185555e..c05241a6be9514a430c32ebef32590f20cce4401 100644
 --- a/ext/js/templates/template-renderer-proxy.js
@@ -653,12 +683,7 @@ index 1daffed3dd45b77ce5d129434db4a75c3185555e..c05241a6be9514a430c32ebef32590f2
 -        /** @type {Set<{cancel: () => void}>} */
 -        this._invocations = new Set();
 -    }
-+  constructor() {
-+    this._frame = null;
-+    this._frameUrl = chrome.runtime.getURL('/template-renderer.html');
-+    this._rendererPromise = null;
-+  }
- 
+-
 -    /**
 -     * @param {string} template
 -     * @param {import('template-renderer').PartialOrCompositeRenderData} data
@@ -707,6 +732,12 @@ index 1daffed3dd45b77ce5d129434db4a75c3185555e..c05241a6be9514a430c32ebef32590f2
 -            style.margin = '0';
 -            style.padding = '0';
 -            style.pointerEvents = 'none';
++  constructor() {
++    this._frame = null;
++    this._frameUrl = chrome.runtime.getURL('/template-renderer.html');
++    this._rendererPromise = null;
++  }
++
 +  async _ensureRenderer() {
 +    if (this._rendererPromise !== null) return await this._rendererPromise;
 +    this._rendererPromise = new Promise((resolve, reject) => {
@@ -725,25 +756,10 @@ index 1daffed3dd45b77ce5d129434db4a75c3185555e..c05241a6be9514a430c32ebef32590f2
 -            this._frameLoading = true;
 -            this._frameLoadPromise = this._loadFrame(this._frame, this._frameUrl)
 -                .finally(() => { this._frameLoading = false; });
-+        if (Date.now() > deadline) {
-+          reject(new Error('Timeout waiting for template-renderer.html'));
-+          return;
-         }
+-        }
 -        await this._frameLoadPromise;
 -    }
-+        setTimeout(poll, 25);
-+      };
-+      frame.addEventListener('load', poll, {once: true});
-+      frame.src = this._frameUrl;
-+      document.body.appendChild(frame);
-+      poll();
-+    }).catch((err) => {
-+      this._rendererPromise = null;
-+      throw err;
-+    });
-+    return await this._rendererPromise;
-+  }
- 
+-
 -    /**
 -     * @param {HTMLIFrameElement} frame
 -     * @param {string} url
@@ -785,22 +801,14 @@ index 1daffed3dd45b77ce5d129434db4a75c3185555e..c05241a6be9514a430c32ebef32590f2
 -                if (!(typeof data === 'object' && data !== null && data.action === 'ready')) { return; }
 -                updateState(0x4);
 -            };
-+  async render(template, data, type) {
-+    const renderer = await this._ensureRenderer();
-+    return renderer.render(template, data, type);
-+  }
- 
+-
 -            /** @type {?number} */
 -            let timer = window.setTimeout(() => {
 -                timer = null;
 -                cleanup();
 -                reject(new Error('Timeout'));
 -            }, timeout);
-+  async renderMulti(items) {
-+    const renderer = await this._ensureRenderer();
-+    return renderer.renderMulti(items);
-+  }
- 
+-
 -            frame.removeAttribute('src');
 -            frame.removeAttribute('srcdoc');
 -            frame.addEventListener('load', onLoad, false);
@@ -906,9 +914,35 @@ index 1daffed3dd45b77ce5d129434db4a75c3185555e..c05241a6be9514a430c32ebef32590f2
 -
 -        for (const invocation of this._invocations) {
 -            invocation.cancel();
--        }
++        if (Date.now() > deadline) {
++          reject(new Error('Timeout waiting for template-renderer.html'));
++          return;
+         }
 -        this._invocations.clear();
 -    }
++        setTimeout(poll, 25);
++      };
++      frame.addEventListener('load', poll, {once: true});
++      frame.src = this._frameUrl;
++      document.body.appendChild(frame);
++      poll();
++    }).catch((err) => {
++      this._rendererPromise = null;
++      throw err;
++    });
++    return await this._rendererPromise;
++  }
++
++  async render(template, data, type) {
++    const renderer = await this._ensureRenderer();
++    return renderer.render(template, data, type);
++  }
++
++  async renderMulti(items) {
++    const renderer = await this._ensureRenderer();
++    return renderer.renderMulti(items);
++  }
++
 +  async getModifiedData(data, type) {
 +    const renderer = await this._ensureRenderer();
 +    return JSON.parse(JSON.stringify(renderer.getModifiedData(data, type)));
