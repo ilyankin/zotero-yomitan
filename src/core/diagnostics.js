@@ -105,6 +105,18 @@ export function formatDiagnosticsMarkdown(report) {
     typeof backend.idbUsageBytes === "number"
       ? `- **IndexedDB Usage:** ${formatBytes(backend.idbUsageBytes)}${typeof backend.idbQuotaBytes === "number" ? ` / ${formatBytes(backend.idbQuotaBytes)}` : ""}`
       : null;
+  const searchStatusText =
+    backend.searchPipeline.status === "ok"
+      ? `ok (${backend.searchPipeline.durationMs ?? 0} ms)`
+      : backend.searchPipeline.status === "skipped"
+        ? "skipped (no enabled dictionaries)"
+        : `error — ${sanitizeDiagnosticText(backend.searchPipeline.error) || "failed"}`;
+  const templateRendererLine =
+    backend.templateRenderer.status === "not-checked"
+      ? null
+      : backend.templateRenderer.status === "ok"
+        ? "- **Template Renderer:** ok"
+        : `- **Template Renderer:** error — ${sanitizeDiagnosticText(backend.templateRenderer.error) || "failed"}`;
 
   const lines = [
     "### Yomitan for Zotero — Diagnostics Report",
@@ -121,6 +133,9 @@ export function formatDiagnosticsMarkdown(report) {
     "",
     "#### Backend & Storage",
     `- **Backend Ready:** ${backend.ready ? "yes" : "no"}`,
+    `- **Dictionary DB:** ${backend.dictionaryDbReady ? "ready" : "not ready"}`,
+    `- **Search Pipeline:** ${searchStatusText}`,
+    ...(templateRendererLine ? [templateRendererLine] : []),
     `- **Storage File:** ${backend.storageConfigured ? (backend.storageExists ? "present" : "not created yet") : "unconfigured"} (${backend.storageKeyCount} keys${storageSizeSuffix})`,
     ...(idbLine ? [idbLine] : []),
     `- **Runtime Contexts:** ${backend.activeContexts} active, ${backend.openPopups} popup window(s)`,
@@ -140,19 +155,39 @@ export function formatDiagnosticsMarkdown(report) {
     );
   }
 
+  const audioParts = [];
+  if (report.audio.enableDefaultSources) audioParts.push("default");
+  for (const type of report.audio.sourceTypes) audioParts.push(type);
+  const audioSummary = !report.audio.enabled
+    ? "disabled"
+    : `enabled (auto-play ${report.audio.autoPlay ? "on" : "off"}; sources: ${audioParts.length > 0 ? audioParts.map((s) => `\`${s}\``).join(", ") : "none"})`;
+  lines.push(
+    "",
+    "#### Audio & CSS",
+    `- **Audio:** ${audioSummary}`,
+    `- **CSS Scoping:** \`${report.css.scopingMode}\``,
+    `- **Custom Styles:** popup \`${report.css.hasCustomPopupCss ? "yes" : "no"}\`, outer \`${report.css.hasCustomPopupOuterCss ? "yes" : "no"}\`, dictionary styles: ${report.css.dictionariesWithStyles}`,
+  );
+
   lines.push("", "#### Zotero API Self-Check");
   for (const check of report.apis) {
     lines.push(`- \`${check.name}\`: ${check.available ? "PASS" : "MISSING"}`);
   }
 
-  lines.push("", `<details><summary>Dictionaries (${report.dictionaries.length})</summary>`, "");
+  const enabledDictCount = report.dictionaries.filter((d) => d.enabled).length;
+  lines.push(
+    "",
+    `<details><summary>Dictionaries (${enabledDictCount} enabled / ${report.dictionaries.length} installed)</summary>`,
+    "",
+  );
   if (report.dictionaries.length === 0) {
     lines.push("- _(none installed)_");
   } else {
     for (const dict of report.dictionaries) {
-      const state = dict.enabled ? "enabled" : "disabled";
+      const stateParts = [dict.enabled ? "enabled" : "disabled"];
+      if (dict.hasStyles) stateParts.push("custom CSS");
       const rev = dict.revision ? ` rev ${dict.revision}` : "";
-      lines.push(`- **${dict.title}**${rev} (${state})`);
+      lines.push(`- **${dict.title}**${rev} (${stateParts.join(", ")})`);
     }
   }
   lines.push("", "</details>");

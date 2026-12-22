@@ -267,6 +267,7 @@ export function collectPageSelectors(page, html, css, modals, displayTemplates =
         "#diag-dicts",
         "#diag-readers",
         "#diag-anki",
+        "#diag-audio-css",
         "#diag-apis",
         "#diag-extensions",
         "#diag-errors",

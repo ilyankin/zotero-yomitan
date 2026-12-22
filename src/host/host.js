@@ -574,9 +574,16 @@ export class YomitanHost {
     } catch {}
 
     const enabledDictMap = new Map();
+    const profileDictStyles = new Map();
     for (const entry of profileOpts?.dictionaries || []) {
-      if (entry?.name) enabledDictMap.set(String(entry.name), entry.enabled !== false);
+      if (entry?.name) {
+        const name = String(entry.name);
+        enabledDictMap.set(name, entry.enabled !== false);
+        if (String(entry.styles || "").trim()) profileDictStyles.set(name, true);
+      }
     }
+
+    const dictionaryDbReady = Boolean(backend?._dictionaryDatabase?.isPrepared?.());
 
     /** @type {import("../../types/runtime.js").DiagnosticsDictionaryInfo[]} */
     const dictionaries = [];
@@ -588,9 +595,68 @@ export class YomitanHost {
           title,
           revision: String(d.revision || ""),
           enabled: enabledDictMap.has(title) ? Boolean(enabledDictMap.get(title)) : true,
+          hasStyles: Boolean(String(d.styles || "").trim() || profileDictStyles.get(title)),
         });
       }
     } catch {}
+
+    const enabledDictCount = dictionaries.filter((d) => d.enabled).length;
+    /** @type {import("../../types/runtime.js").DiagnosticsSearchPipelineStatus} */
+    let searchPipeline = {status: "skipped", durationMs: null, error: null};
+    if (
+      this._backendReady &&
+      dictionaryDbReady &&
+      enabledDictCount > 0 &&
+      typeof backend?._onApiTermsFind === "function"
+    ) {
+      const startMs = Date.now();
+      try {
+        await backend._onApiTermsFind({
+          text: "a",
+          details: {},
+          optionsContext: {depth: 0, url: "https://zotero.local/reader"},
+        });
+        searchPipeline = {status: "ok", durationMs: Math.max(0, Date.now() - startMs), error: null};
+      } catch (error) {
+        this.recordError("diagnostics-search", error);
+        searchPipeline = {
+          status: "error",
+          durationMs: Math.max(0, Date.now() - startMs),
+          error: getErrorMessage(error),
+        };
+      }
+    }
+
+    const audioSourceTypes = [];
+    const seenAudioTypes = new Set();
+    for (const source of profileOpts?.audio?.sources || []) {
+      const type = String(source?.type || "").trim();
+      if (type && !seenAudioTypes.has(type)) {
+        seenAudioTypes.add(type);
+        audioSourceTypes.push(type);
+      }
+    }
+    /** @type {import("../../types/runtime.js").DiagnosticsAudioStatus} */
+    const audio = {
+      enabled: profileOpts?.audio?.enabled !== false,
+      autoPlay: Boolean(profileOpts?.audio?.autoPlay),
+      enableDefaultSources: profileOpts?.audio?.enableDefaultAudioSources !== false,
+      sourceTypes: audioSourceTypes,
+    };
+
+    const cssApi = this._bgFrame?.contentWindow?.CSS || mainWin?.CSS;
+    /** @type {import("../../types/runtime.js").DiagnosticsCssStatus} */
+    const css = {
+      scopingMode:
+        typeof cssApi?.supports === "function"
+          ? cssApi.supports("selector(&)")
+            ? "native-nesting"
+            : "legacy-fallback"
+          : "unknown",
+      hasCustomPopupCss: Boolean(String(profileOpts?.general?.customPopupCss || "").trim()),
+      hasCustomPopupOuterCss: Boolean(String(profileOpts?.general?.customPopupOuterCss || "").trim()),
+      dictionariesWithStyles: dictionaries.filter((d) => d.enabled && d.hasStyles).length,
+    };
 
     /** @type {import("../../types/runtime.js").DiagnosticsReaderInfo[]} */
     const readers = [];
@@ -770,6 +836,9 @@ export class YomitanHost {
       },
       backend: {
         ready: this._backendReady,
+        dictionaryDbReady,
+        searchPipeline,
+        templateRenderer: {status: "not-checked", error: null},
         storageConfigured: Boolean(storagePath),
         storageExists,
         storageBytes,
@@ -779,6 +848,8 @@ export class YomitanHost {
         activeContexts: this._contexts.size,
         openPopups: this._popupManager._popupWindows.size,
       },
+      audio,
+      css,
       dictionaries,
       readers,
       settings,

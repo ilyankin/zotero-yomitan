@@ -45,6 +45,7 @@ yomitan-diag-section-backend = Бэкенд и хранилище
 yomitan-diag-section-dicts = Словари
 yomitan-diag-section-readers = Открытые ридеры
 yomitan-diag-section-anki = AnkiConnect
+yomitan-diag-section-audio-css = Аудио и CSS
 yomitan-diag-section-apis = Проверка API Zotero
 yomitan-diag-section-extensions = Другие активные плагины
 yomitan-diag-section-errors = Недавние ошибки

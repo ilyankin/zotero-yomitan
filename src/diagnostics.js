@@ -45,6 +45,55 @@ async function readUpstreamRevision() {
   }
 }
 
+/** @returns {Promise<import("../types/runtime.js").DiagnosticsTemplateRendererStatus>} */
+async function probeTemplateRenderer() {
+  const frame = document.createElement("iframe");
+  frame.style.cssText = "position:fixed;width:0;height:0;border:none;visibility:hidden;pointer-events:none;";
+  try {
+    const renderer = await new Promise((resolve, reject) => {
+      let settled = false;
+      const deadline = Date.now() + 5000;
+      /** @param {boolean} ok @param {unknown} value */
+      const finish = (ok, value) => {
+        if (settled) return;
+        settled = true;
+        if (ok) resolve(value);
+        else reject(value);
+      };
+      const poll = () => {
+        if (settled) return;
+        const fw = frame.contentWindow;
+        if (fw?.__yomitanTemplateRendererReady) {
+          fw.__yomitanTemplateRendererReady.then(
+            (r) => finish(true, r),
+            (err) => finish(false, err),
+          );
+          return;
+        }
+        if (Date.now() > deadline) {
+          finish(false, new Error("Timeout waiting for template-renderer.html"));
+          return;
+        }
+        setTimeout(poll, 25);
+      };
+      frame.addEventListener("error", () => finish(false, new Error("Failed to load template-renderer.html")), {
+        once: true,
+      });
+      frame.src = "template-renderer.html";
+      document.body.appendChild(frame);
+      poll();
+    });
+    if (typeof (/** @type {{render?: unknown}} */ (renderer)?.render) !== "function") {
+      return {status: "error", error: "Template renderer missing render()"};
+    }
+    return {status: "ok", error: null};
+  } catch (error) {
+    return {status: "error", error: error instanceof Error ? error.message : String(error)};
+  } finally {
+    frame.remove();
+  }
+}
+
 /** @param {import("./host/host.js").YomitanHost} host */
 function applyLocalization(host) {
   /** @type {Array<[string, string]>} */
@@ -61,6 +110,7 @@ function applyLocalization(host) {
     ["diag-heading-dicts", "yomitan-diag-section-dicts"],
     ["diag-heading-readers", "yomitan-diag-section-readers"],
     ["diag-heading-anki", "yomitan-diag-section-anki"],
+    ["diag-heading-audio-css", "yomitan-diag-section-audio-css"],
     ["diag-heading-apis", "yomitan-diag-section-apis"],
     ["diag-heading-extensions", "yomitan-diag-section-extensions"],
     ["diag-heading-errors", "yomitan-diag-section-errors"],
@@ -94,8 +144,23 @@ function renderReport(report) {
     report.backend.storageExists && typeof report.backend.storageBytes === "number"
       ? `, ${formatBytes(report.backend.storageBytes)}`
       : "";
+  const searchStatus =
+    report.backend.searchPipeline.status === "ok"
+      ? `OK (${report.backend.searchPipeline.durationMs ?? 0} ms)`
+      : report.backend.searchPipeline.status === "skipped"
+        ? "Skipped (no enabled dictionaries)"
+        : `Error (${report.backend.searchPipeline.error || "failed"})`;
+  const templateRendererStatus =
+    report.backend.templateRenderer.status === "ok"
+      ? "OK"
+      : report.backend.templateRenderer.status === "not-checked"
+        ? "Not checked"
+        : `Error (${report.backend.templateRenderer.error || "failed"})`;
   const backendRows = /** @type {Array<[string, string]>} */ ([
     ["Ready", report.backend.ready ? "Yes" : "No"],
+    ["Dictionary DB", report.backend.dictionaryDbReady ? "Ready" : "Not ready"],
+    ["Search Pipeline", searchStatus],
+    ["Template Renderer", templateRendererStatus],
     [
       "Storage",
       report.backend.storageConfigured
@@ -108,16 +173,21 @@ function renderReport(report) {
   if (typeof report.backend.idbUsageBytes === "number") {
     const quota =
       typeof report.backend.idbQuotaBytes === "number" ? ` / ${formatBytes(report.backend.idbQuotaBytes)}` : "";
-    backendRows.splice(2, 0, ["IndexedDB", `${formatBytes(report.backend.idbUsageBytes)}${quota}`]);
+    backendRows.splice(5, 0, ["IndexedDB", `${formatBytes(report.backend.idbUsageBytes)}${quota}`]);
   }
   renderDefinitionList(document.getElementById("diag-backend"), backendRows);
 
+  const enabledDictCount = report.dictionaries.filter((d) => d.enabled).length;
   renderBulletList(
     document.getElementById("diag-dicts"),
     report.dictionaries.length > 0
-      ? report.dictionaries.map(
-          (d) => `${d.title}${d.revision ? ` (rev ${d.revision})` : ""} — ${d.enabled ? "enabled" : "disabled"}`,
-        )
+      ? [
+          `${enabledDictCount} enabled / ${report.dictionaries.length} installed`,
+          ...report.dictionaries.map(
+            (d) =>
+              `${d.title}${d.revision ? ` (rev ${d.revision})` : ""} — ${d.enabled ? "enabled" : "disabled"}${d.hasStyles ? ", custom CSS" : ""}`,
+          ),
+        ]
       : ["No dictionaries installed"],
   );
 
@@ -144,6 +214,34 @@ function renderReport(report) {
   if (report.anki.server) ankiRows.push(["Server", report.anki.server]);
   if (report.anki.error) ankiRows.push(["Error", report.anki.error]);
   renderDefinitionList(document.getElementById("diag-anki"), ankiRows);
+
+  const audioSources = [];
+  if (report.audio.enableDefaultSources) audioSources.push("default");
+  for (const type of report.audio.sourceTypes) audioSources.push(type);
+  const customStyleParts = [];
+  if (report.css.hasCustomPopupCss) customStyleParts.push("popup");
+  if (report.css.hasCustomPopupOuterCss) customStyleParts.push("outer");
+  if (report.css.dictionariesWithStyles > 0) {
+    customStyleParts.push(`${report.css.dictionariesWithStyles} dict`);
+  }
+  renderDefinitionList(document.getElementById("diag-audio-css"), [
+    [
+      "Audio",
+      report.audio.enabled
+        ? `Enabled (${audioSources.length > 0 ? audioSources.join(", ") : "no sources"}${report.audio.autoPlay ? ", auto-play" : ""})`
+        : "Disabled",
+    ],
+    ["Theme", env.theme],
+    [
+      "CSS Scoping",
+      report.css.scopingMode === "native-nesting"
+        ? "Native CSS nesting"
+        : report.css.scopingMode === "legacy-fallback"
+          ? "Legacy fallback (Gecko < 117)"
+          : "Unknown",
+    ],
+    ["Custom Styles", customStyleParts.length > 0 ? customStyleParts.join(", ") : "None"],
+  ]);
 
   renderBulletList(
     document.getElementById("diag-apis"),
@@ -183,10 +281,11 @@ async function init() {
 
   async function refresh() {
     if (statusEl) statusEl.textContent = "";
-    const report = await host.collectDiagnostics();
+    const [report, templateRenderer] = await Promise.all([host.collectDiagnostics(), probeTemplateRenderer()]);
     if (upstreamRevision && !report.environment.upstreamRevision) {
       report.environment.upstreamRevision = upstreamRevision;
     }
+    report.backend.templateRenderer = templateRenderer;
     lastReport = report;
     lastMarkdown = formatDiagnosticsMarkdown(report);
     renderReport(report);

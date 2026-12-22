@@ -99,6 +99,9 @@ describe("formatDiagnosticsMarkdown", () => {
     },
     backend: {
       ready: true,
+      dictionaryDbReady: true,
+      searchPipeline: {status: "ok", durationMs: 4, error: null},
+      templateRenderer: {status: "ok", error: null},
       storageConfigured: true,
       storageExists: true,
       storageBytes: 4096,
@@ -108,9 +111,21 @@ describe("formatDiagnosticsMarkdown", () => {
       activeContexts: 3,
       openPopups: 1,
     },
+    audio: {
+      enabled: true,
+      autoPlay: false,
+      enableDefaultSources: true,
+      sourceTypes: ["jpod101", "custom"],
+    },
+    css: {
+      scopingMode: "native-nesting",
+      hasCustomPopupCss: true,
+      hasCustomPopupOuterCss: false,
+      dictionariesWithStyles: 1,
+    },
     dictionaries: [
-      {title: "JMdict", revision: "2026.12", enabled: true},
-      {title: "Kanjidic", revision: "", enabled: false},
+      {title: "JMdict", revision: "2026.12", enabled: true, hasStyles: true},
+      {title: "Kanjidic", revision: "", enabled: false, hasStyles: false},
     ],
     readers: [
       {type: "epub", subWindows: 2, attachedHandles: 2, windowMode: "main"},
@@ -150,10 +165,17 @@ describe("formatDiagnosticsMarkdown", () => {
     assert.match(md, /Upstream Yomitan:\*\* `93f66dd291bf`/);
     assert.match(md, /Zotero:\*\* 10\.0\.11 \(Gecko 140\.17\.0\)/);
     assert.match(md, /mac \(arm64\), DPR 2x, theme `dark`/);
+    assert.match(md, /Dictionary DB:\*\* ready/);
+    assert.match(md, /Search Pipeline:\*\* ok \(4 ms\)/);
+    assert.match(md, /Template Renderer:\*\* ok/);
     assert.match(md, /present \(4 keys, 4\.0 KB\)/);
     assert.match(md, /IndexedDB Usage:\*\* 12\.0 MB \/ 2\.0 GB/);
-    assert.match(md, /<details><summary>Dictionaries \(2\)<\/summary>/);
-    assert.match(md, /\*\*JMdict\*\* rev 2026\.12 \(enabled\)/);
+    assert.match(md, /#### Audio & CSS/);
+    assert.match(md, /Audio:\*\* enabled \(auto-play off; sources: `default`, `jpod101`, `custom`\)/);
+    assert.match(md, /CSS Scoping:\*\* `native-nesting`/);
+    assert.match(md, /Custom Styles:\*\* popup `yes`, outer `no`, dictionary styles: 1/);
+    assert.match(md, /<details><summary>Dictionaries \(1 enabled \/ 2 installed\)<\/summary>/);
+    assert.match(md, /\*\*JMdict\*\* rev 2026\.12 \(enabled, custom CSS\)/);
     assert.match(md, /Reader #2: `pdf` \(1\/2 sub-window\(s\) attached, detached window\)/);
     assert.match(md, /<details><summary>Scanning &amp; Popup Settings<\/summary>/);
     assert.match(md, /Scan Inputs:\*\* `shift\+mouse`/);
@@ -182,11 +204,26 @@ describe("formatDiagnosticsMarkdown", () => {
       backend: {
         ...baseReport.backend,
         ready: false,
+        dictionaryDbReady: false,
+        searchPipeline: {status: "skipped", durationMs: null, error: null},
+        templateRenderer: {status: "not-checked", error: null},
         storageConfigured: false,
         storageExists: false,
         storageBytes: null,
         idbUsageBytes: null,
         idbQuotaBytes: null,
+      },
+      audio: {
+        enabled: false,
+        autoPlay: false,
+        enableDefaultSources: false,
+        sourceTypes: [],
+      },
+      css: {
+        scopingMode: "legacy-fallback",
+        hasCustomPopupCss: false,
+        hasCustomPopupOuterCss: true,
+        dictionariesWithStyles: 0,
       },
       dictionaries: [],
       readers: [],
@@ -199,7 +236,14 @@ describe("formatDiagnosticsMarkdown", () => {
     assert.match(disabledMd, /Zotero:\*\* unknown/);
     assert.match(disabledMd, /Zotero Debug Logging:\*\* disabled/);
     assert.match(disabledMd, /Yomitan Enabled:\*\* no/);
+    assert.match(disabledMd, /Dictionary DB:\*\* not ready/);
+    assert.match(disabledMd, /Search Pipeline:\*\* skipped \(no enabled dictionaries\)/);
+    assert.equal(disabledMd.includes("Template Renderer:"), false);
+    assert.match(disabledMd, /Audio:\*\* disabled/);
+    assert.match(disabledMd, /CSS Scoping:\*\* `legacy-fallback`/);
+    assert.match(disabledMd, /Custom Styles:\*\* popup `no`, outer `yes`, dictionary styles: 0/);
     assert.match(disabledMd, /Storage File:\*\* unconfigured/);
+    assert.match(disabledMd, /Dictionaries \(0 enabled \/ 0 installed\)/);
     assert.match(disabledMd, /_\(none installed\)_/);
     assert.match(disabledMd, /_\(no readers open\)_/);
     assert.match(disabledMd, /_\(none\)_/);
@@ -209,7 +253,19 @@ describe("formatDiagnosticsMarkdown", () => {
 
     const errorMd = formatDiagnosticsMarkdown({
       ...baseReport,
-      backend: {...baseReport.backend, storageConfigured: true, storageExists: false},
+      backend: {
+        ...baseReport.backend,
+        searchPipeline: {status: "error", durationMs: 9, error: "DB error at /Users/secret/db"},
+        templateRenderer: {status: "error", error: "Timeout at /home/bob/frame"},
+        storageConfigured: true,
+        storageExists: false,
+      },
+      audio: {
+        enabled: true,
+        autoPlay: true,
+        enableDefaultSources: false,
+        sourceTypes: [],
+      },
       anki: {
         enabled: true,
         status: "error",
@@ -218,6 +274,9 @@ describe("formatDiagnosticsMarkdown", () => {
         error: "Connection refused for /Users/secret/file",
       },
     });
+    assert.match(errorMd, /Search Pipeline:\*\* error — DB error at \/Users\/<user>\/db/);
+    assert.match(errorMd, /Template Renderer:\*\* error — Timeout at \/home\/<user>\/frame/);
+    assert.match(errorMd, /Audio:\*\* enabled \(auto-play on; sources: none\)/);
     assert.match(errorMd, /Storage File:\*\* not created yet/);
     assert.match(
       errorMd,

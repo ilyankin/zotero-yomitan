@@ -231,6 +231,11 @@ export interface YomitanBackendLike {
     server?: string;
     getVersion?(): Promise<number>;
   };
+  _onApiTermsFind?(params: {
+    text: string;
+    details: Record<string, unknown>;
+    optionsContext: OptionsContext;
+  }): Promise<unknown>;
   _getProfileOptions?(context: OptionsContext, createCopy: boolean): YomitanProfileOptions | null;
 }
 
@@ -251,6 +256,7 @@ export interface YomitanProfileOptions {
     popupDisplayMode?: string;
     resultOutputMode?: string;
     customPopupCss?: string;
+    customPopupOuterCss?: string;
     popupFullWidthPosition?: string;
     popupHorizontalTextPosition?: string;
     popupVerticalTextPosition?: string;
@@ -283,9 +289,20 @@ export interface YomitanProfileOptions {
     enable?: boolean;
     server?: string;
   };
+  audio?: {
+    enabled?: boolean;
+    autoPlay?: boolean;
+    enableDefaultAudioSources?: boolean;
+    sources?: Array<{
+      type?: string;
+      url?: string;
+      voice?: string;
+    }>;
+  };
   dictionaries?: Array<{
     name?: string;
     enabled?: boolean;
+    styles?: string;
   }>;
 }
 
@@ -293,6 +310,32 @@ export interface DiagnosticsDictionaryInfo {
   title: string;
   revision: string;
   enabled: boolean;
+  hasStyles: boolean;
+}
+
+export interface DiagnosticsSearchPipelineStatus {
+  status: "ok" | "error" | "skipped";
+  durationMs: number | null;
+  error: string | null;
+}
+
+export interface DiagnosticsTemplateRendererStatus {
+  status: "ok" | "error" | "not-checked";
+  error: string | null;
+}
+
+export interface DiagnosticsAudioStatus {
+  enabled: boolean;
+  autoPlay: boolean;
+  enableDefaultSources: boolean;
+  sourceTypes: string[];
+}
+
+export interface DiagnosticsCssStatus {
+  scopingMode: "native-nesting" | "legacy-fallback" | "unknown";
+  hasCustomPopupCss: boolean;
+  hasCustomPopupOuterCss: boolean;
+  dictionariesWithStyles: number;
 }
 
 export interface DiagnosticsReaderInfo {
@@ -355,6 +398,9 @@ export interface DiagnosticsReport {
   };
   backend: {
     ready: boolean;
+    dictionaryDbReady: boolean;
+    searchPipeline: DiagnosticsSearchPipelineStatus;
+    templateRenderer: DiagnosticsTemplateRendererStatus;
     storageConfigured: boolean;
     storageExists: boolean;
     storageBytes: number | null;
@@ -364,6 +410,8 @@ export interface DiagnosticsReport {
     activeContexts: number;
     openPopups: number;
   };
+  audio: DiagnosticsAudioStatus;
+  css: DiagnosticsCssStatus;
   dictionaries: DiagnosticsDictionaryInfo[];
   readers: DiagnosticsReaderInfo[];
   settings: DiagnosticsSettingsSummary | null;

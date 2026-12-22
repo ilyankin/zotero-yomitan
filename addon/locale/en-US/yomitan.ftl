@@ -51,6 +51,7 @@ yomitan-diag-section-backend = Backend & Storage
 yomitan-diag-section-dicts = Dictionaries
 yomitan-diag-section-readers = Open Readers
 yomitan-diag-section-anki = AnkiConnect
+yomitan-diag-section-audio-css = Audio & CSS
 yomitan-diag-section-apis = Zotero API Self-Check
 yomitan-diag-section-extensions = Other Active Extensions
 yomitan-diag-section-errors = Recent Errors

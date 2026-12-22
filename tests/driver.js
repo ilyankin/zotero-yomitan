@@ -50,6 +50,32 @@ function getFirstHeadwordText(popupDoc) {
   return clone.textContent.trim();
 }
 
+function isLiveDriverObject(obj) {
+  if (!obj) return false;
+  try {
+    return !Components.utils.isDeadWrapper(obj);
+  } catch {
+    return false;
+  }
+}
+
+function getLiveReaderDocument(reader) {
+  if (!isLiveDriverObject(reader)) return null;
+  const win = reader._iframeWindow;
+  if (!isLiveDriverObject(win)) return null;
+  try {
+    if (win.closed) return null;
+    const doc = win.document;
+    return isLiveDriverObject(doc) ? doc : null;
+  } catch {
+    return null;
+  }
+}
+
+function getLiveReaders() {
+  return (Zotero.Reader._readers || []).filter((r) => Boolean(getLiveReaderDocument(r)));
+}
+
 async function openAttachmentReader(win, filePath) {
   const item = await Zotero.Attachments.importFromFile({
     file: filePath,
@@ -57,7 +83,7 @@ async function openAttachmentReader(win, filePath) {
   });
   await Zotero.Reader.open(item.id, undefined, {openInWindow: false});
   const reader = await waitFor(
-    () => (Zotero.Reader._readers || []).find((r) => r.itemID === item.id && r._iframeWindow),
+    () => (Zotero.Reader._readers || []).find((r) => r.itemID === item.id && Boolean(getLiveReaderDocument(r))),
     15000,
     100,
     "reader for " + filePath,
@@ -670,7 +696,7 @@ async function testSnapshot(mainWin, doc) {
 }
 
 async function testTabUnloadReattach(mainWin, doc) {
-  const epubReader = (Zotero.Reader._readers || []).find((r) => r.type === "epub");
+  const epubReader = getLiveReaders().find((r) => r.type === "epub");
   const epubTabId =
     (epubReader && mainWin.Zotero_Tabs?.getTabIDByItemID?.(epubReader.itemID)) || epubReader?.tabID || null;
   if (!epubReader || !epubTabId || !mainWin.Zotero_Tabs?.unload || !mainWin.Zotero_Tabs?.select) {
@@ -929,7 +955,19 @@ async function cyclePlugin(win) {
   const {AddonManager} = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
   const addon = await AddonManager.getAddonByID("yomitan@ilyankin.github.io");
   const old = Zotero.Yomitan;
-  const readerDocs = Zotero.Reader._readers.map((r) => r._iframeWindow.document);
+  // Filter out readers whose iframe window became dead (e.g. Zotero 9 auto-unloading an inactive tab).
+  const readerDocs = getLiveReaders()
+    .map((r) => getLiveReaderDocument(r))
+    .filter(Boolean);
+  const getStillLiveReaderDocs = () =>
+    readerDocs.filter((doc) => {
+      if (!isLiveDriverObject(doc)) return false;
+      try {
+        return Boolean(doc.defaultView && !doc.defaultView.closed);
+      } catch {
+        return false;
+      }
+    });
   const contexts = old._contexts;
   const popups = old._popupManager._popupWindows;
   const records = old._readerBridge._attachedReaderRecords;
@@ -948,7 +986,11 @@ async function cyclePlugin(win) {
   if (stale || win.__yomitanOnTabSelect || win.__yomitanOnDeactivate || contexts.size || records.size || popups.size) {
     throw new Error("Leaked plugin state on disable: " + (stale?.id || "listeners or contexts"));
   }
-  if (readerDocs.some((doc) => doc.querySelector(".yomitan-toolbar-button, .yomitan-selection-lookup-button")))
+  if (
+    getStillLiveReaderDocs().some((doc) =>
+      doc.querySelector(".yomitan-toolbar-button, .yomitan-selection-lookup-button"),
+    )
+  )
     throw new Error("Leaked reader button on disable");
   await addon.enable();
   await waitFor(
@@ -960,24 +1002,28 @@ async function cyclePlugin(win) {
   if (win.document.querySelectorAll("#yomitan-background-frame").length !== 1 || !win.__yomitanOnDeactivate)
     throw new Error("Invalid host registration after re-enable");
   if (readerDocs.length) {
+    const activeReaderDocs = getStillLiveReaderDocs();
+    if (!activeReaderDocs.length) {
+      throw new Error("All open readers unloaded before plugin re-enable verification");
+    }
     await waitFor(
-      () => Zotero.Yomitan._readerBridge._attachedReaderRecords.size >= readerDocs.length,
+      () => Zotero.Yomitan._readerBridge._attachedReaderRecords.size >= activeReaderDocs.length,
       10000,
       50,
       "reattached readers",
     );
     try {
       await waitFor(
-        () => readerDocs.every((doc) => doc.querySelectorAll(".yomitan-toolbar-button").length === 1),
+        () => activeReaderDocs.every((doc) => doc.querySelectorAll(".yomitan-toolbar-button").length === 1),
         5000,
         50,
         "one toolbar button per reader",
       );
     } catch (err) {
       const info = (Zotero.Reader._readers || []).map((r) => {
-        const d = r._iframeWindow?.document;
+        const d = getLiveReaderDocument(r);
         return {
-          type: r.type,
+          type: isLiveDriverObject(r) ? r.type : "dead",
           buttons: d?.querySelectorAll?.(".yomitan-toolbar-button")?.length ?? -1,
           hasAppearance: Boolean(d?.getElementById?.("appearance")),
           customSections: d?.querySelectorAll?.(".custom-sections")?.length ?? -1,
@@ -986,7 +1032,7 @@ async function cyclePlugin(win) {
       });
       throw new Error(err.message + " | readers=" + JSON.stringify(info), {cause: err});
     }
-    readerDocs[0].querySelector(".yomitan-toolbar-button").click();
+    activeReaderDocs[0].querySelector(".yomitan-toolbar-button").click();
     await waitFor(
       () =>
         win.document.getElementById("yomitan-settings-iframe")?.contentDocument?.documentElement?.dataset.loaded ===
@@ -997,7 +1043,7 @@ async function cyclePlugin(win) {
     );
 
     // Switch back to an open EPUB/Snapshot reader tab and verify scanning + popup lookup work after live re-enable.
-    const liveReader = (Zotero.Reader._readers || []).find((r) => r.type === "epub" || r.type === "snapshot");
+    const liveReader = getLiveReaders().find((r) => r.type === "epub" || r.type === "snapshot");
     const targetTabId =
       (liveReader && win.Zotero_Tabs?.getTabIDByItemID?.(liveReader.itemID)) ||
       liveReader?.tabID ||
@@ -1008,7 +1054,7 @@ async function cyclePlugin(win) {
     }
     const liveReaderTarget = await waitFor(
       () => {
-        for (const r of Zotero.Reader._readers || []) {
+        for (const r of getLiveReaders()) {
           for (const cw of Zotero.Yomitan._collectAllSubWindows(r._iframeWindow)) {
             try {
               const targetEl = cw?.document?.querySelector("#p1, #s1, #snap-s1");
@@ -1487,6 +1533,12 @@ async function exercise() {
   const diagnosticsReport = diagWin.__yomitanDiagnostics.getLastReport();
   const diagnosticsLoaded = Boolean(
     diagnosticsReport?.backend?.ready &&
+    diagnosticsReport.backend.dictionaryDbReady &&
+    diagnosticsReport.backend.searchPipeline?.status === "ok" &&
+    diagnosticsReport.backend.templateRenderer?.status === "ok" &&
+    typeof diagnosticsReport.audio?.enabled === "boolean" &&
+    (diagnosticsReport.css?.scopingMode === "native-nesting" ||
+      diagnosticsReport.css?.scopingMode === "legacy-fallback") &&
     diagnosticsReport.environment?.geckoVersion &&
     diagnosticsReport.environment?.upstreamRevision &&
     typeof diagnosticsReport.environment?.debugLoggingEnabled === "boolean" &&
@@ -1500,9 +1552,11 @@ async function exercise() {
     ) &&
     diagWin.document.getElementById("diag-save-btn") &&
     diagWin.document.getElementById("diag-issue-btn") &&
+    diagWin.document.getElementById("diag-audio-css")?.textContent?.includes("CSS") &&
     diagWin.document.getElementById("diag-extensions")?.textContent?.includes("driver@zotero.local") &&
     diagWin.document.getElementById("diag-errors")?.textContent?.includes("file:///C:/Users/<user>/secret.pdf") &&
     diagnosticsMarkdown.includes("Yomitan for Zotero — Diagnostics Report") &&
+    diagnosticsMarkdown.includes("#### Audio & CSS") &&
     diagnosticsMarkdown.includes("<details><summary>Other Active Zotero Extensions") &&
     diagnosticsMarkdown.includes("<details><summary>Scanning &amp; Popup Settings</summary>") &&
     diagnosticsMarkdown.includes("<details><summary>Recent Zotero Debug Lines") &&
