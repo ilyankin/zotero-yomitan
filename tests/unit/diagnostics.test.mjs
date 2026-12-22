@@ -81,7 +81,7 @@ describe("formatDiagnosticsMarkdown", () => {
   const baseReport = {
     generatedAt: "2026-12-22T10:00:00.000Z",
     environment: {
-      pluginId: "yomitan@zotero.local",
+      pluginId: "yomitan@ilyankin.github.io",
       pluginVersion: "0.2.0",
       upstreamRevision: "93f66dd291bf",
       homepageUrl: "https://github.com/example/zotero-yomitan",

@@ -638,12 +638,12 @@ describe("reader-adapter", () => {
       },
     };
     const fn = () => {};
-    assert.equal(registerReaderEventListener("renderToolbar", fn, "yomitan@zotero.local", fakeZotero), true);
+    assert.equal(registerReaderEventListener("renderToolbar", fn, "yomitan@ilyankin.github.io", fakeZotero), true);
     unregisterReaderEventListener("renderToolbar", fn, fakeZotero);
     unregisterReaderEventListener("renderToolbar", fn, {});
     unregisterReaderEventListener("renderToolbar", fn, null);
     assert.deepEqual(calls, [
-      ["reg", "renderToolbar", "yomitan@zotero.local", "function"],
+      ["reg", "renderToolbar", "yomitan@ilyankin.github.io", "function"],
       ["unreg", "renderToolbar", "function"],
     ]);
     assert.equal(registerReaderEventListener("renderToolbar", fn, "id", {}), false);

@@ -193,7 +193,7 @@ export function installChromeShim(host, context) {
   /** @type {Set<import("../types/runtime.js").RuntimeMessageListener>} */
   const localListeners = new Set();
 
-  const pluginId = host.pluginId || "yomitan@zotero.local";
+  const pluginId = host.pluginId || "yomitan@ilyankin.github.io";
   const pluginVersion = host.pluginVersion || "0.2.0";
 
   const senderInfo = {

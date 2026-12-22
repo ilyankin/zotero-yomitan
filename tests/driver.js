@@ -760,7 +760,7 @@ async function verifyTranslator(backend, win) {
 
 async function cyclePlugin(win) {
   const {AddonManager} = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
-  const addon = await AddonManager.getAddonByID("yomitan@zotero.local");
+  const addon = await AddonManager.getAddonByID("yomitan@ilyankin.github.io");
   const old = Zotero.Yomitan;
   const readerDocs = Zotero.Reader._readers.map((r) => r._iframeWindow.document);
   const contexts = old._contexts;
@@ -955,7 +955,7 @@ async function exercise() {
       {},
   );
   const prefPaneRegistered = Boolean(
-    Zotero.Yomitan.prefPaneID || registeredPanes.some((p) => p?.pluginID === "yomitan@zotero.local"),
+    Zotero.Yomitan.prefPaneID || registeredPanes.some((p) => p?.pluginID === "yomitan@ilyankin.github.io"),
   );
   toolsSettingsItem.doCommand();
 

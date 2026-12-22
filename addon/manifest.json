@@ -4,7 +4,7 @@
   "version": "0.2.0",
   "description": "Unofficial Zotero port of the Yomitan popup dictionary for PDF, EPUB, and snapshot readers.",
   "author": "Yomitan for Zotero contributors",
-  "homepage_url": "https://github.com/yomidevs/yomitan",
+  "homepage_url": "https://github.com/ilyankin/zotero-yomitan",
   "icons": {
     "48": "images/icon48.png",
     "96": "images/icon128.png",
@@ -12,8 +12,8 @@
   },
   "applications": {
     "zotero": {
-      "id": "yomitan@zotero.local",
-      "update_url": "https://yomitan-zotero.invalid/updates.json",
+      "id": "yomitan@ilyankin.github.io",
+      "update_url": "https://raw.githubusercontent.com/ilyankin/zotero-yomitan/main/updates.json",
       "strict_min_version": "7.0",
       "strict_max_version": "10.*"
     }

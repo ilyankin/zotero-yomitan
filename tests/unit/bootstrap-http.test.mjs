@@ -34,7 +34,7 @@ describe("HTTP policy constants", () => {
       ],
     );
     assert.equal(DEFAULT_MAX_HTTP_RESPONSE_BYTES, 26214400);
-    assert.equal(DEFAULT_HOMEPAGE_URL, "https://github.com/yomidevs/yomitan");
+    assert.equal(DEFAULT_HOMEPAGE_URL, "https://github.com/ilyankin/zotero-yomitan");
   });
 });
 
@@ -168,13 +168,13 @@ describe("HTTP headers and User-Agent policy", () => {
   });
 
   it("builds app User-Agent without literal Zotero/ token", () => {
-    assert.equal(buildAppUserAgent(), "ZoteroYomitan/0.2.0 (+https://github.com/yomidevs/yomitan; Zotero)");
+    assert.equal(buildAppUserAgent(), "ZoteroYomitan/0.2.0 (+https://github.com/ilyankin/zotero-yomitan; Zotero)");
     const ua = buildAppUserAgent({
       pluginVersion: "0.2.0",
-      homepageUrl: "https://github.com/yomidevs/yomitan",
+      homepageUrl: "https://github.com/ilyankin/zotero-yomitan",
       zoteroVersion: "8.0.0",
     });
-    assert.equal(ua, "ZoteroYomitan/0.2.0 (+https://github.com/yomidevs/yomitan; Zotero 8.0.0)");
+    assert.equal(ua, "ZoteroYomitan/0.2.0 (+https://github.com/ilyankin/zotero-yomitan; Zotero 8.0.0)");
     assert.equal(ua.includes("Zotero/"), false);
     assert.equal(
       buildAppUserAgent({pluginVersion: "0.2.0", homepageUrl: "http://yomitan.example", zoteroVersion: ""}),

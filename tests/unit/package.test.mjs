@@ -51,23 +51,29 @@ test("catches bad Fluent syntax, variables, attributes and preference bindings",
   );
   assert.throws(change("preferences.xhtml", "<button", "<button onclick='bad()'"), /onclick/);
   assert.throws(
-    () => verifyAddon(source, false, ['export const PLUGIN_ID = "yomitan@zotero.local"; host.l10n("missing-key");']),
+    () =>
+      verifyAddon(source, false, ['export const PLUGIN_ID = "yomitan@ilyankin.github.io"; host.l10n("missing-key");']),
     /missing-key/,
   );
   assert.throws(
-    () => verifyAddon(source, false, ['export const PLUGIN_ID = "yomitan@zotero.local"; {"yomitan-missing-fb": "x"};']),
+    () =>
+      verifyAddon(source, false, [
+        'export const PLUGIN_ID = "yomitan@ilyankin.github.io"; {"yomitan-missing-fb": "x"};',
+      ]),
     /yomitan-missing-fb/,
   );
 });
 
 test("rejects inconsistent manifest ID, placeholder release metadata, and tag mismatches", () => {
+  verifyAddon(source, true);
   assert.throws(
     () => verifyAddon((path) => (path === "manifest.json" ? source(path).replace("yomitan@", "wrong@") : source(path))),
     /ID/,
   );
   const manifest = JSON.parse(source("manifest.json"));
   const read = (path) => (path === "manifest.json" ? JSON.stringify(manifest) : source(path));
-  assert.throws(() => verifyAddon(read, true), /\.local/);
+  manifest.applications.zotero.id = "yomitan@zotero.local";
+  assert.throws(() => verifyAddon(read, true, ['export const PLUGIN_ID = "yomitan@zotero.local";']), /\.local/);
 
   manifest.applications.zotero.id = "yomitan@example.org";
   const hostSources = ['export const PLUGIN_ID = "yomitan@example.org";'];

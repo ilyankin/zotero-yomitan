@@ -1,4 +1,4 @@
-export const PLUGIN_ID = "yomitan@zotero.local";
+export const PLUGIN_ID = "yomitan@ilyankin.github.io";
 export const CHROME_PACKAGE = "yomitan";
 export const CHROME_BASE = `chrome://${CHROME_PACKAGE}/content/`;
 export const FTL_FILE = "yomitan.ftl";

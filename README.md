@@ -14,7 +14,7 @@ Check `node --version` against [package.json](package.json). Install Git and the
 4. Run `npm test` for two headless launches in an isolated profile with synthetic documents and a local AnkiConnect mock. Look for `ALL MVP CHECKS PASSED`. A failed run prints the path to the retained test profile.
 5. Run `npm run check:all` before merging. It combines the static checks, reproducible build, Zotero tests and mutation tests. CI runs static checks, reproducible build, mutation tests and a headless Linux integration matrix across Zotero 7.0.32, 8.0.4, 9.0.6 and 10.0.11 (uploading the XPI, `test-results.json` and screenshots as artifacts).
 
-Before publishing, run `npm run verify:release`. The development update URL under `.invalid` intentionally fails this check. Set the real HTTPS update URL in [the manifest](addon/manifest.json), rebuild and verify again.
+Before publishing a release, run `npm run verify:release` (optionally with `RELEASE_TAG=v0.2.0`) to verify release manifest metadata, the update URL in [the manifest](addon/manifest.json), and reproducible packaging.
 
 ### Investigate a failed check
 
