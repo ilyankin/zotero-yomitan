@@ -160,7 +160,7 @@ export default [
     },
   },
   {
-    files: ["src/*.js"],
+    files: ["src/*.js", "src/yomitan/*.js"],
     ignores: ["src/bootstrap.js", "src/dictionary-worker.js"],
     languageOptions: {
       ecmaVersion: 2024,

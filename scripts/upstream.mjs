@@ -7,7 +7,7 @@ import config from "./yomitan.json" with {type: "json"};
 
 export const vendor = resolve(".build/yomitan");
 export const upstream = "https://github.com/yomidevs/yomitan";
-export const {revision, bundles, assets, copies, scripts} = config;
+export const {revision, bundles, assets, copies, replacements, scripts} = config;
 const targets = [...Object.keys(bundles), ...assets];
 
 /** @param {...string} args */
@@ -49,6 +49,11 @@ export async function reviewedFiles(ref = revision) {
   const patch = await readFile("patches/yomitan.patch", "utf8");
   const files = await applyReviewedPatch(vendor, ref, patch, targets);
   console.log(`Verified ${files.size} Yomitan patches against ${ref}`);
+  for (const [file, {original}] of Object.entries(replacements)) {
+    const blob = git("rev-parse", `${ref}:${file}`).trim();
+    if (blob !== original)
+      throw new Error(`${file}: replaced module changed at ${ref}. Review it, then record blob ${blob}`);
+  }
   return files;
 }
 

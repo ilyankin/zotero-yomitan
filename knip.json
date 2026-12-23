@@ -1,6 +1,7 @@
 {
   "entry": [
     "src/{action-popup,background,bootstrap,diagnostics,info,popup,popup-preview,search,settings,dictionary-worker,reader-scanner,template-renderer}.js",
+    "src/yomitan/template-renderer-proxy.js",
     "tests/driver.js",
     "addon/preferences.js",
     "tests/unit/*.test.mjs"

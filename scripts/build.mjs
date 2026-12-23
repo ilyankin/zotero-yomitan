@@ -15,6 +15,7 @@ import {
   checkout,
   copies,
   prepareLibraries,
+  replacements,
   reviewedFiles,
   revision,
   scripts,
@@ -113,10 +114,13 @@ try {
         setup(builder) {
           builder.onLoad({filter: /\.js$/}, ({path}) => {
             const file = relative(vendor, path).split(sep).join("/");
-            if (!Object.hasOwn(bundles, file)) return;
+            const replacement = Object.hasOwn(replacements, file)
+              ? replacements[/** @type {keyof typeof replacements} */ (file)]
+              : null;
+            if (!replacement && !Object.hasOwn(bundles, file)) return;
             if (loaded.has(file)) throw new Error(`Duplicate load of ${file}`);
             loaded.add(file);
-            return {contents: required(file)};
+            return {contents: replacement ? readFileSync(replacement.source, "utf8") : required(file)};
           });
         },
       },
@@ -137,8 +141,9 @@ try {
     "Unexpected esbuild warnings: " +
       unexpectedWarnings.map((w) => `${w.location?.file}:${w.location?.line} ${w.text}`).join("; "),
   );
-  verifyBundles(vendor, bundles, loaded, metafile.outputs);
-  console.log(`Verified ${loaded.size} patched modules in esbuild outputs`);
+  const replaced = Object.entries(replacements).map(([file, {bundles}]) => [file, bundles]);
+  verifyBundles(vendor, {...bundles, ...Object.fromEntries(replaced)}, loaded, metafile.outputs);
+  console.log(`Verified ${loaded.size} patched and replaced modules in esbuild outputs`);
 
   /** @type {Map<string, Buffer>} */
   const expected = new Map();

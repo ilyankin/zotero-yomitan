@@ -23,8 +23,14 @@
     "ext/js/pages/settings/modal-controller.js": ["settings.js"],
     "ext/js/pages/settings/popup-preview-controller.js": ["settings.js"],
     "ext/js/pages/settings/popup-preview-frame.js": ["popup-preview.js"],
-    "ext/js/pages/settings/settings-display-controller.js": ["settings.js"],
-    "ext/js/templates/template-renderer-proxy.js": ["popup.js", "settings.js"]
+    "ext/js/pages/settings/settings-display-controller.js": ["settings.js"]
+  },
+  "replacements": {
+    "ext/js/templates/template-renderer-proxy.js": {
+      "source": "src/yomitan/template-renderer-proxy.js",
+      "original": "1daffed3dd45b77ce5d129434db4a75c3185555e",
+      "bundles": ["popup.js", "settings.js"]
+    }
   },
   "scripts": {
     "js/display/popup-main.js": "popup.js",
