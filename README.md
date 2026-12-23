@@ -7,7 +7,7 @@
 
 Look up words while reading PDFs, EPUBs and HTML snapshots in Zotero, using your own Yomitan dictionaries. This unofficial plugin brings the [Yomitan](https://github.com/yomidevs/yomitan) popup dictionary to Zotero's built-in reader.
 
-![Yomitan popup showing a demonstration dictionary entry in Zotero's reader](docs/images/popup.png)
+![Yomitan popup over an English PDF page in Zotero's reader](docs/images/reader-popup.png)
 
 **[Download the XPI](https://github.com/ilyankin/zotero-yomitan/releases)** · The plugin is in beta.
 
@@ -21,9 +21,11 @@ Look up words while reading PDFs, EPUBs and HTML snapshots in Zotero, using your
 - Search dictionaries in a separate Zotero tab.
 - Follow Zotero's light or dark appearance with the Zotero popup themes.
 
+![Yomitan popup with a Japanese entry from a demonstration dictionary](docs/images/popup.png)
+
 ## Install
 
-You need Zotero 7–11 and a Yomitan-format dictionary ZIP. Dictionaries are not included; the Yomitan wiki [lists some](https://yomitan.wiki/dictionaries/).
+You need Zotero 7–11 and a Yomitan-format dictionary ZIP. Dictionaries are not included. The Yomitan wiki [lists some](https://yomitan.wiki/dictionaries/).
 
 1. Download `zotero-yomitan.xpi` from the [latest release](https://github.com/ilyankin/zotero-yomitan/releases). In Firefox, right-click the file and choose **Save Link As…**, otherwise Firefox tries to install it itself.
 2. In Zotero, open **Tools → Plugins**.
@@ -44,6 +46,8 @@ To look up selected text instead, press **Alt+Y** or **Ctrl/Cmd+Shift+Y**, use t
 
 Integration with the reader toolbar, selection popup, context menu and Tools menu is configured in Zotero's **Settings → Yomitan**.
 
+![Yomitan pane in Zotero's Settings window](docs/images/preferences.png)
+
 ## Anki
 
 1. Install [AnkiConnect](https://ankiweb.net/shared/info/2055492159) in Anki and keep Anki running.
@@ -51,7 +55,7 @@ Integration with the reader toolbar, selection popup, context menu and Tools men
 3. Select a deck, a note type and field mappings.
 4. Use the add-note button in the popup, then check the card in Anki.
 
-Your templates decide which text, screenshots and clipboard content are sent. Read [Privacy](PRIVACY.md) before enabling screenshot or clipboard fields. Integration tests use an AnkiConnect mock; this port has not been confirmed against a live Anki.
+Your templates decide which text, screenshots and clipboard content are sent. Read [Privacy](PRIVACY.md) before enabling screenshot or clipboard fields. Integration tests use an AnkiConnect mock. This port has not been confirmed against a live Anki.
 
 ## Compatibility
 
@@ -63,7 +67,7 @@ The plugin targets Zotero 7–11. CI runs the integration tests on Linux with Zo
 | ----------------------------------------- | ------------------------------------------------------------------------------------------- |
 | No popup or no results                    | Check that a dictionary is enabled in the active profile and matches the selected language. |
 | Nothing happens on a scanned PDF          | The page has no text layer. Run OCR on the document and reopen it.                          |
-| "Settings were recovered from the backup" | Check your profile and Anki settings; the latest edits may be missing.                      |
+| "Settings were recovered from the backup" | Check your profile and Anki settings. The latest edits may be missing.                      |
 | Settings are not saved                    | Check free disk space and profile permissions, then try again.                              |
 
 For anything else, open **Tools → Yomitan → Diagnostics…**, copy the report and attach it to a [bug report](https://github.com/ilyankin/zotero-yomitan/issues) with the steps to reproduce. Review the report first. Nothing is submitted automatically.
