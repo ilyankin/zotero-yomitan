@@ -127,10 +127,11 @@ function registerReaderHooks() {
   // 2. Add "Look up in Yomitan" to reader context menu when text is selected and enabled in settings.
   addListener("createViewContextMenu", (event) => {
     if (!host) return;
-    const {reader, params, append} = event;
+    const {reader, append} = event;
     host.attachToReader(reader);
     if (!host.getUiPref("showContextMenu") || !host.isContextMenuEnabled(reader?.type || "reader")) return;
-    const selectedText = (params?.annotation?.text || params?.text || "").trim();
+    // Zotero passes only the click position and overlay here, so read the selection from the reader.
+    const selectedText = host.getActiveSelectionText(reader).trim();
     if (!selectedText) return;
     append({
       label: host.l10n("yomitan-reader-lookup"),
@@ -144,12 +145,14 @@ function registerReaderHooks() {
     const {reader, params, append} = event;
     host.attachToReader(reader);
     if (!host.getUiPref("showContextMenu") || !host.isContextMenuEnabled(reader?.type || "reader")) return;
-    let annotationText = (params?.annotation?.text || params?.text || "").trim();
-    if (!annotationText && Array.isArray(params?.ids) && params.ids.length > 0) {
-      try {
-        const annItem = Zotero.Items?.get?.(params.ids[0]);
-        annotationText = (annItem && typeof annItem !== "boolean" ? annItem.annotationText || "" : "").trim();
-      } catch {}
+    // params.ids holds annotation keys, which are unique only within the attachment's library.
+    let annotationText = "";
+    try {
+      const attachment = Zotero.Items.get(reader?.itemID);
+      const annotation = attachment && Zotero.Items.getByLibraryAndKey(attachment.libraryID, params?.ids?.[0]);
+      annotationText = (annotation && annotation.annotationText?.trim()) || "";
+    } catch (error) {
+      host.logError("annotation-menu", error);
     }
     if (!annotationText) return;
     append({

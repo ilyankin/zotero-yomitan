@@ -7,6 +7,7 @@ import globals from "globals";
 
 const zoteroPrivilegedGlobals = {
   ...globals.browser,
+  ADDON_UNINSTALL: "readonly",
   APP_SHUTDOWN: "readonly",
   ChromeUtils: "readonly",
   Components: "readonly",

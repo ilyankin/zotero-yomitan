@@ -42,6 +42,7 @@ const zoteroApiRegistry = new Map(
     "Zotero.HTTP.checkSecurity": "documented",
     "Zotero.HTTP.request": "documented",
     "Zotero.Items.get": "documented",
+    "Zotero.Items.getByLibraryAndKey": "documented",
     "Zotero.Libraries.userLibraryID": "documented",
     "Zotero.MenuManager.registerMenu": "documented",
     "Zotero.MenuManager.unregisterMenu": "documented",
