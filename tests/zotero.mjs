@@ -745,6 +745,11 @@ try {
       "Expected Manage Dictionaries to reopen modal when #dictionaries hash is already set",
     );
     assert.equal(first.actionPopupOpened, true, "Expected toolbar button to open action popup");
+    assert.equal(
+      first.actionPopupLayoutOk,
+      true,
+      `Expected action popup layout OK, got: ${JSON.stringify(first.actionPopupLayout)}`,
+    );
     assert.equal(first.actionPopupToggledEnable, true, "Expected action popup toggle to change general.enable");
     assert.equal(first.actionPopupSwitchedProfile, true, "Expected action popup to switch active profile");
     assert.equal(first.actionPopupOpenedSettings, true, "Expected action popup settings button to open Settings");

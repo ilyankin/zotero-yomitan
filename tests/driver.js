@@ -2096,6 +2096,18 @@ async function exercise() {
   );
   const actionDoc = actionFrame.contentDocument;
   const actionPopupOpened = true;
+  const actionPopupLayout = {
+    profileVisible: !actionDoc.querySelector(".action-select-profile")?.hidden,
+    searchVisible: !actionDoc.querySelector(".action-open-search")?.hidden,
+    scrollHeight: actionDoc.documentElement.scrollHeight,
+    clientHeight: actionFrame.clientHeight,
+    toggleTop: actionDoc.querySelector(".toggle")?.getBoundingClientRect()?.top ?? -1,
+  };
+  const actionPopupLayoutOk =
+    actionPopupLayout.profileVisible &&
+    actionPopupLayout.searchVisible &&
+    actionPopupLayout.scrollHeight <= actionPopupLayout.clientHeight + 2 &&
+    actionPopupLayout.toggleTop >= 0;
   const enableToggle = actionDoc.querySelector(".enable-search");
   if (!enableToggle || !enableToggle.checked) throw new Error("Expected action popup toggle to start checked");
   enableToggle.click();
@@ -2267,6 +2279,8 @@ async function exercise() {
     manageDictsOpenedModal,
     manageDictsReopenedSameHash,
     actionPopupOpened,
+    actionPopupLayout,
+    actionPopupLayoutOk,
     actionPopupToggledEnable,
     actionPopupSwitchedProfile,
     actionPopupOpenedSettings,

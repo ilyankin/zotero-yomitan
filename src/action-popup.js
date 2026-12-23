@@ -113,7 +113,7 @@ async function init() {
     for (const container of /** @type {NodeListOf<HTMLElement>} */ (
       document.querySelectorAll(".action-select-profile")
     )) {
-      container.hidden = profiles.length <= 1;
+      container.hidden = profiles.length === 0;
     }
     for (const select of /** @type {NodeListOf<HTMLSelectElement>} */ (document.querySelectorAll(".profile-select"))) {
       const fragment = document.createDocumentFragment();
@@ -203,11 +203,17 @@ async function init() {
   document.body.dataset.loaded = "true";
 
   const getSize = () => {
-    const rect = document.body.getBoundingClientRect();
-    return {
-      width: Math.max(180, Math.ceil(rect.width)),
-      height: Math.max(120, Math.ceil(rect.height)),
-    };
+    const rootRect = document.getElementById("action-popup")?.getBoundingClientRect();
+    const bodyRect = document.body.getBoundingClientRect();
+    const width = Math.max(
+      210,
+      Math.ceil(Math.max((rootRect?.width || 0) + 20, bodyRect.width, document.documentElement.scrollWidth)),
+    );
+    const height = Math.max(
+      140,
+      Math.ceil(Math.max((rootRect?.height || 0) + 16, bodyRect.height, document.documentElement.scrollHeight)),
+    );
+    return {width, height};
   };
 
   window.__yomitanActionPopup = {

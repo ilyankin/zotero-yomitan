@@ -81,7 +81,7 @@ export class ActionPopupManager {
     ].join(";");
 
     const frame = doc.createXULElement("iframe");
-    frame.style.cssText = "width: 210px; height: 170px; border: none; display: block;";
+    frame.style.cssText = "width: 230px; height: 190px; border: none; display: block;";
     frame.setAttribute("src", CHROME_BASE + "action-popup.html?mode=mini");
     panel.append(frame);
     doc.documentElement.append(panel);
@@ -224,24 +224,54 @@ export class ActionPopupManager {
     const isDark = this._getEffectiveTheme(hostWindow) === "dark";
     entry.panel.style.borderColor = isDark ? "rgba(255, 255, 255, 0.16)" : "rgba(0, 0, 0, 0.18)";
 
-    const size = controller?.getSize?.() || {width: 210, height: 170};
-    const width = Math.max(180, Math.min(360, size.width));
-    const height = Math.max(120, Math.min(360, size.height));
+    const initialSize = controller?.getSize?.() || {width: 230, height: 185};
+    let width = Math.max(210, Math.min(360, initialSize.width));
+    let height = Math.max(175, Math.min(360, initialSize.height));
     entry.frame.style.width = `${width}px`;
     entry.frame.style.height = `${height}px`;
 
-    let x = Math.round((hostWindow.screenX || 0) + Math.max(16, (hostWindow.outerWidth || 800) - width - 24));
-    let y = Math.round((hostWindow.screenY || 0) + 72);
-    if (anchorEl) {
-      const anchorRect = this._getAnchorScreenRect(anchorEl, hostWindow);
-      const minX = (hostWindow.screenX || 0) + 8;
-      const maxX = (hostWindow.screenX || 0) + Math.max(width + 16, (hostWindow.outerWidth || 800) - width - 8);
-      x = Math.round(Math.max(minX, Math.min(maxX, anchorRect.right - width)));
-      y = Math.round(anchorRect.bottom + 4);
-    }
+    /** @param {number} w */
+    const computePosition = (w) => {
+      let x = Math.round((hostWindow.screenX || 0) + Math.max(16, (hostWindow.outerWidth || 800) - w - 24));
+      let y = Math.round((hostWindow.screenY || 0) + 72);
+      if (anchorEl) {
+        const anchorRect = this._getAnchorScreenRect(anchorEl, hostWindow);
+        const minX = (hostWindow.screenX || 0) + 8;
+        const maxX = (hostWindow.screenX || 0) + Math.max(w + 16, (hostWindow.outerWidth || 800) - w - 8);
+        x = Math.round(Math.max(minX, Math.min(maxX, anchorRect.right - w)));
+        y = Math.round(anchorRect.bottom + 4);
+      }
+      return {x, y};
+    };
 
+    let {x, y} = computePosition(width);
     entry.lastPanelBounds = {x, y, width, height};
     entry.panel.openPopupAtScreen(x, y, false);
+
+    // Measure again once the XUL panel is open so Gecko computes real CSS layout dimensions.
+    await new Promise((resolve) => {
+      if (typeof hostWindow.requestAnimationFrame === "function") {
+        hostWindow.requestAnimationFrame(() => resolve(undefined));
+      } else {
+        setTimeout(() => resolve(undefined), 0);
+      }
+    });
+    const measured = controller?.getSize?.();
+    if (measured) {
+      const nextWidth = Math.max(210, Math.min(360, measured.width));
+      const nextHeight = Math.max(140, Math.min(360, measured.height));
+      if (nextWidth !== width || nextHeight !== height) {
+        width = nextWidth;
+        height = nextHeight;
+        entry.frame.style.width = `${width}px`;
+        entry.frame.style.height = `${height}px`;
+        ({x, y} = computePosition(width));
+        entry.lastPanelBounds = {x, y, width, height};
+        try {
+          entry.panel.moveTo?.(x, y);
+        } catch {}
+      }
+    }
     return true;
   }
 

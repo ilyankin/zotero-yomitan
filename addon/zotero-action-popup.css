@@ -1,0 +1,40 @@
+html,
+body {
+  overflow: hidden;
+  margin: 0;
+}
+
+body {
+  box-sizing: border-box;
+  min-width: 210px;
+  padding: 8px 10px;
+}
+
+#action-popup {
+  gap: 2px;
+}
+
+.action-container:not([hidden]) {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px 2px;
+}
+
+.action-container.action-select-profile {
+  gap: 8px;
+}
+
+select.profile-select {
+  width: 9.5em;
+  min-height: 24px;
+  padding: 2px 6px;
+  border: 1px solid rgb(128 128 128 / 45%);
+  border-radius: 4px;
+  background-color: var(--background-color);
+  color: var(--text-color);
+}
+
+.action-container.action-buttons {
+  justify-content: center;
+  gap: 6px;
+}
