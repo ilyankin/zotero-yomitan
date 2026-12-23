@@ -1,14 +1,12 @@
 # Security
 
-This project is preparing version 0.2.0 and has no published release history or established support window. Use the current source when investigating an issue. Report the commit and Zotero version you tested.
+The plugin is in beta. Security fixes go into new releases, so only the [latest release](https://github.com/ilyankin/zotero-yomitan/releases) is supported. There is no guaranteed response time.
 
 ## Reporting a vulnerability
 
-Check the repository's [Security page](https://github.com/ilyankin/zotero-yomitan/security) for an available private reporting option before disclosing details. A private reporting option may not be available.
+Report vulnerabilities privately through [GitHub's vulnerability report form](https://github.com/ilyankin/zotero-yomitan/security/advisories/new). Do not describe them in a public issue.
 
-If no private route is available, open a [minimal issue](https://github.com/ilyankin/zotero-yomitan/issues) asking the maintainer to arrange one. Omit exploit details, private documents, credentials and sensitive diagnostic logs from that public request. Share reproduction details only after a suitable channel is agreed.
-
-Include the affected commit, Zotero version, operating system, expected behavior and observed impact. Use synthetic documents and dictionary fixtures wherever possible. Do not attach your Zotero profile or settings export.
+Include the affected version, Zotero version, operating system, expected behavior and observed impact. Use synthetic documents and dictionary fixtures wherever possible. Do not attach your Zotero profile or settings export.
 
 ## Scope and precautions
 
