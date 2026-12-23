@@ -738,6 +738,16 @@ try {
       true,
       "Expected PreferencePane checkbox to toggle reader toolbar button",
     );
+    assert.equal(first.manageDictsOpenedModal, true, "Expected Manage Dictionaries to open the dictionaries modal");
+    assert.equal(
+      first.manageDictsReopenedSameHash,
+      true,
+      "Expected Manage Dictionaries to reopen modal when #dictionaries hash is already set",
+    );
+    assert.equal(first.actionPopupOpened, true, "Expected toolbar button to open action popup");
+    assert.equal(first.actionPopupToggledEnable, true, "Expected action popup toggle to change general.enable");
+    assert.equal(first.actionPopupSwitchedProfile, true, "Expected action popup to switch active profile");
+    assert.equal(first.actionPopupOpenedSettings, true, "Expected action popup settings button to open Settings");
     assert.equal(first.shimManifestVersion, manifest.version);
     assert.ok(first.shimPlatformInfo && first.shimPlatformInfo.os && first.shimPlatformInfo.arch);
     assert.ok(typeof first.shimUiLocale === "string" && first.shimUiLocale.length > 0);

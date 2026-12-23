@@ -153,6 +153,24 @@ describe("host/tabs", () => {
     assert.equal(winA.document.getElementById("yomitan-settings-iframe").contentWindow.location.hash, "#anki");
     assert.equal(winB.added.length, 0);
 
+    // Re-opening with the same hash calls openModalForHash directly.
+    const modalHashes = [];
+    winA.document.getElementById("yomitan-settings-iframe").contentWindow.__yomitanSettings = {
+      openModalForHash: (h) => modalHashes.push(h),
+    };
+    openOrSelectPluginTab({
+      tabId: "yomitan-settings-tab",
+      tabType: "yomitan-settings",
+      iframeId: "yomitan-settings-iframe",
+      title: "Settings",
+      url: "chrome://yomitan/content/settings.html",
+      hash: "#anki",
+      dialogName: "yomitan-settings",
+      dialogFeatures: "chrome",
+      zotero: fakeZotero,
+    });
+    assert.deepEqual(modalHashes, ["#anki"]);
+
     // Closes plugin tabs across all main windows.
     closePluginTabsInAllWindows(["yomitan-settings-tab", "yomitan-legal-tab"], fakeZotero);
     assert.deepEqual(winA.closedTabs, ["yomitan-settings-tab"]);

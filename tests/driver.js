@@ -1000,7 +1000,7 @@ async function cyclePlugin(win) {
     "plugin tabs removed",
   );
   const stale = win.document.querySelector(
-    "#yomitan-background-frame, #yomitan-popup-panel, #yomitan-settings-iframe, #yomitan-legal-iframe, #yomitan-diagnostics-iframe, #yomitan-tools-separator, #yomitan-settings-menu, #yomitan-lookup-menu, #yomitan-help-separator, #yomitan-diagnostics-menu",
+    "#yomitan-background-frame, #yomitan-popup-panel, #yomitan-action-popup-panel, #yomitan-settings-iframe, #yomitan-legal-iframe, #yomitan-diagnostics-iframe, #yomitan-tools-separator, #yomitan-settings-menu, #yomitan-lookup-menu, #yomitan-help-separator, #yomitan-diagnostics-menu",
   );
   if (stale || win.__yomitanOnTabSelect || win.__yomitanOnDeactivate || contexts.size || records.size || popups.size) {
     throw new Error("Leaked plugin state on disable: " + (stale?.id || "listeners or contexts"));
@@ -1052,6 +1052,17 @@ async function cyclePlugin(win) {
       throw new Error(err.message + " | readers=" + JSON.stringify(info), {cause: err});
     }
     activeReaderDocs[0].querySelector(".yomitan-toolbar-button").click();
+    const restoredActionFrame = await waitFor(
+      () => {
+        const panel = win.document.getElementById("yomitan-action-popup-panel");
+        const frame = panel?.querySelector("iframe");
+        return panel?.state === "open" && frame?.contentDocument?.body?.dataset.loaded === "true" ? frame : null;
+      },
+      12000,
+      50,
+      "action popup opened from restored toolbar",
+    );
+    restoredActionFrame.contentDocument.querySelector(".action-open-settings").click();
     await waitFor(
       () =>
         win.document.getElementById("yomitan-settings-iframe")?.contentDocument?.documentElement?.dataset.loaded ===
@@ -1966,12 +1977,166 @@ async function exercise() {
     statusText: statusEl.textContent.trim(),
     toolbarToggled: hadToolbarBeforeToggle,
   };
-  prefWin.close();
+
+  // Close any open Settings tab so "Manage Dictionaries..." exercises cold-open + modal auto-open.
+  if (
+    mainWin.Zotero_Tabs?._tabs?.some((t) => t.id === "yomitan-settings-tab") ||
+    mainWin.Zotero_Tabs?.getTabInfo?.("yomitan-settings-tab")?.id === "yomitan-settings-tab"
+  ) {
+    try {
+      mainWin.Zotero_Tabs.close("yomitan-settings-tab");
+    } catch {}
+    await waitFor(() => !mainWin.document.getElementById("yomitan-settings-iframe"), 5000, 50, "close settings tab");
+  }
+
+  const manageDictsBtn = prefDoc.getElementById("yomitan-prefs-open-dicts-btn");
+  if (!manageDictsBtn) throw new Error("Missing Manage Dictionaries button in PreferencePane");
+  manageDictsBtn.doCommand ? manageDictsBtn.doCommand() : manageDictsBtn.click();
+  const settingsFrameForDicts = await waitFor(
+    () => {
+      const f = mainWin.document.getElementById("yomitan-settings-iframe");
+      const doc2 = f?.contentDocument;
+      return doc2?.documentElement?.dataset.loaded === "true" && doc2.getElementById("dictionaries-modal") ? f : null;
+    },
+    12000,
+    50,
+    "settings loaded from Manage Dictionaries",
+  );
+  const dictsModal = await waitFor(
+    () => {
+      const modal = settingsFrameForDicts.contentDocument.getElementById("dictionaries-modal");
+      return modal && !modal.hidden ? modal : null;
+    },
+    5000,
+    50,
+    "dictionaries modal opened from Manage Dictionaries",
+  );
+  const manageDictsOpenedModal =
+    settingsFrameForDicts.contentWindow.location.hash === "#dictionaries" && !dictsModal.hidden;
+  settingsFrameForDicts.contentWindow.__yomitanSettings?.modalController
+    ?.getModal?.("dictionaries")
+    ?.setVisible?.(false);
+  await waitFor(() => dictsModal.hidden === true, 3000, 50, "close dictionaries modal");
+  Zotero.Yomitan.openSettings("#dictionaries");
+  await waitFor(() => dictsModal.hidden === false, 5000, 50, "reopen dictionaries modal on same hash");
+  const manageDictsReopenedSameHash = !dictsModal.hidden;
+  settingsFrameForDicts.contentWindow.__yomitanSettings?.modalController
+    ?.getModal?.("dictionaries")
+    ?.setVisible?.(false);
+  try {
+    if (!prefWin.closed) prefWin.close();
+  } catch {}
+
+  // Test reader toolbar Action Popup (toggle enable, switch profile, open settings).
+  const toolbarReader = getLiveReaders().find((r) =>
+    r?._iframeWindow?.document?.querySelector(".yomitan-toolbar-button"),
+  );
+  if (!toolbarReader) throw new Error("Expected an open reader with Yomitan toolbar button");
+  const readerTabId =
+    mainWin.Zotero_Tabs?.getTabIDByItemID?.(toolbarReader.itemID) ||
+    toolbarReader.tabID ||
+    mainWin.Zotero_Tabs?._tabs?.find((t) => t.type === "reader")?.id;
+  if (readerTabId) mainWin.Zotero_Tabs?.select?.(readerTabId);
+  const toolbarBtn = toolbarReader._iframeWindow.document.querySelector(".yomitan-toolbar-button");
+  toolbarBtn.click();
+  const actionFrame = await waitFor(
+    () => {
+      const panel = mainWin.document.getElementById("yomitan-action-popup-panel");
+      const frame = panel?.querySelector("iframe");
+      return panel?.state === "open" && frame?.contentDocument?.body?.dataset.loaded === "true" ? frame : null;
+    },
+    10000,
+    50,
+    "action popup opened from toolbar",
+  );
+  const actionDoc = actionFrame.contentDocument;
+  const actionPopupOpened = true;
+  const enableToggle = actionDoc.querySelector(".enable-search");
+  if (!enableToggle || !enableToggle.checked) throw new Error("Expected action popup toggle to start checked");
+  enableToggle.click();
+  await waitFor(
+    () => Zotero.Yomitan.getProfileOptionsSync("reader")?.general?.enable === false,
+    5000,
+    50,
+    "disable scanning from action popup",
+  );
+  enableToggle.click();
+  await waitFor(
+    () => Zotero.Yomitan.getProfileOptionsSync("reader")?.general?.enable === true,
+    5000,
+    50,
+    "enable scanning from action popup",
+  );
+  const actionPopupToggledEnable = true;
+
+  // Test profile switching in action popup by temporarily adding a second profile.
+  const actionApi = actionFrame.contentWindow.__yomitanActionPopup.api;
+  const beforeOptions = await actionApi.optionsGetFull();
+  const origProfiles = structuredClone(beforeOptions.profiles);
+  const origProfileCurrent = beforeOptions.profileCurrent;
+  await actionApi.modifySettings(
+    [
+      {
+        action: "splice",
+        path: "profiles",
+        start: origProfiles.length,
+        deleteCount: 0,
+        items: [{name: "Second Profile", options: structuredClone(origProfiles[0].options), conditionGroups: []}],
+        scope: "global",
+        optionsContext: null,
+      },
+    ],
+    "test",
+  );
+  await actionFrame.contentWindow.__yomitanActionPopup.refresh();
+  const profileSelect = await waitFor(
+    () => {
+      const container = actionDoc.querySelector(".action-select-profile");
+      const sel = actionDoc.getElementById("profile-select");
+      return container && !container.hidden && sel && sel.options.length >= 2 ? sel : null;
+    },
+    5000,
+    50,
+    "profile selector visible in action popup",
+  );
+  profileSelect.value = "1";
+  profileSelect.dispatchEvent(new actionFrame.contentWindow.Event("change", {bubbles: true}));
+  await waitFor(
+    async () => (await actionApi.optionsGetFull()).profileCurrent === 1,
+    5000,
+    50,
+    "switch profile from action popup",
+  );
+  const actionPopupSwitchedProfile = true;
+  await actionApi.modifySettings(
+    [
+      {action: "set", path: "profileCurrent", value: origProfileCurrent, scope: "global", optionsContext: null},
+      {action: "set", path: "profiles", value: origProfiles, scope: "global", optionsContext: null},
+    ],
+    "test",
+  );
+
+  actionDoc.querySelector(".action-open-settings").click();
+  await waitFor(
+    () => mainWin.document.getElementById("yomitan-action-popup-panel")?.state === "closed",
+    5000,
+    50,
+    "action popup closed after clicking settings",
+  );
+  const actionPopupOpenedSettings =
+    mainWin.Zotero_Tabs?._tabs?.some((t) => t.id === "yomitan-settings-tab") ||
+    mainWin.Zotero_Tabs?.getTabInfo?.("yomitan-settings-tab")?.id === "yomitan-settings-tab";
 
   const readerLifecycle = await cyclePlugin(mainWin);
   await finish({
     readerLifecycle,
     tabUnloadReattach,
+    manageDictsOpenedModal,
+    manageDictsReopenedSameHash,
+    actionPopupOpened,
+    actionPopupToggledEnable,
+    actionPopupSwitchedProfile,
+    actionPopupOpenedSettings,
     version: Zotero.version,
     pid: Services.appinfo.processID,
     settingsLoaded: true,
