@@ -8,7 +8,19 @@ import {join, relative, resolve, sep} from "node:path";
 import {build} from "esbuild";
 import {verifyAddon, verifyArchive, verifyResources} from "./verification.mjs";
 import {verifyBundles} from "./patches.mjs";
-import {assets, bundles, checkout, prepareLibraries, reviewedFiles, revision, upstream, vendor} from "./upstream.mjs";
+import {rewriteAssetPaths} from "./asset-paths.mjs";
+import {
+  assets,
+  bundles,
+  checkout,
+  copies,
+  prepareLibraries,
+  reviewedFiles,
+  revision,
+  scripts,
+  upstream,
+  vendor,
+} from "./upstream.mjs";
 
 const manifest = verifyAddon((file) => readFileSync(join("addon", file), "utf8"), process.argv.includes("--release"));
 await checkout();
@@ -34,6 +46,15 @@ try {
     await writeFile(join(stage, name), contents);
   }
   for (const file of assets) await writeFile(join(stage, relative("ext", file)), required(file));
+  for (const file of copies) await cp(join(vendor, file), join(stage, relative("ext", file)));
+  for (const entry of await readdir(stage, {recursive: true, withFileTypes: true})) {
+    if (entry.isDirectory() || !/\.(css|html)$/.test(entry.name)) continue;
+    const path = join(entry.parentPath, entry.name);
+    const file = relative(stage, path).split(sep).join("/");
+    const contents = await readFile(path, "utf8");
+    const rewritten = rewriteAssetPaths(file, contents, scripts);
+    if (rewritten !== contents) await writeFile(path, rewritten);
+  }
 
   const bootstrapBuild = await build({
     write: false,
@@ -135,7 +156,8 @@ try {
     expected.set(relative(stage, path), Buffer.from(contents));
     await writeFile(path, contents);
   }
-  for (const file of assets) assert.equal(expected.get(file.slice(4))?.toString(), required(file), file);
+  for (const file of assets)
+    assert.equal(expected.get(file.slice(4))?.toString(), rewriteAssetPaths(file, required(file), scripts), file);
   for (const file of [
     "bootstrap.js",
     "LICENSE",

@@ -7,7 +7,7 @@ import config from "./yomitan.json" with {type: "json"};
 
 export const vendor = resolve(".build/yomitan");
 export const upstream = "https://github.com/yomidevs/yomitan";
-export const {revision, bundles, assets} = config;
+export const {revision, bundles, assets, copies, scripts} = config;
 const targets = [...Object.keys(bundles), ...assets];
 
 /** @param {...string} args */

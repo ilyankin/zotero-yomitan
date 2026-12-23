@@ -26,18 +26,23 @@
     "ext/js/pages/settings/settings-display-controller.js": ["settings.js"],
     "ext/js/templates/template-renderer-proxy.js": ["popup.js", "settings.js"]
   },
+  "scripts": {
+    "js/display/popup-main.js": "popup.js",
+    "js/display/search-main.js": "search.js",
+    "js/pages/generic-page-main.js": null,
+    "js/pages/info-main.js": "info.js",
+    "js/pages/settings/popup-preview-frame-main.js": "popup-preview.js",
+    "js/pages/settings/settings-main.js": "settings.js",
+    "js/templates/template-renderer-frame-main.js": "template-renderer.js"
+  },
   "assets": [
-    "ext/css/display.css",
-    "ext/css/material.css",
-    "ext/css/settings.css",
     "ext/data/schemas/options-schema.json",
     "ext/info.html",
     "ext/legal.html",
     "ext/popup-preview.html",
     "ext/popup.html",
     "ext/search.html",
-    "ext/settings.html",
-    "ext/template-renderer.html",
-    "ext/templates-modals.html"
-  ]
+    "ext/settings.html"
+  ],
+  "copies": ["ext/template-renderer.html", "ext/templates-modals.html"]
 }
