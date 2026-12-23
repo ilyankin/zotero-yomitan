@@ -1500,6 +1500,20 @@ async function exercise() {
 
   await screenshotWindow(doc, settingsWin, "settings.png");
 
+  // The settings column stays centred in a wide window, unless the popup preview needs the room.
+  // The frame is widened directly because CI's virtual screen is narrower than this.
+  const settingsFrame = doc.getElementById("yomitan-settings-iframe");
+  const frameMinWidth = settingsFrame.style.minWidth;
+  settingsFrame.style.minWidth = "1600px";
+  await waitFor(() => settingsWin.innerWidth >= 1600, 5000, 50, "wide settings frame");
+  const columnBox = settingsWin.document.querySelector(".content-center").getBoundingClientRect();
+  const viewWidth = settingsWin.document.querySelector(".content").clientWidth;
+  const expectedLeft = Math.max(200, Math.min((viewWidth - columnBox.width) / 2, viewWidth - columnBox.width - 400));
+  if (Math.abs(columnBox.left - expectedLeft) > 2) {
+    throw new Error(`Settings column starts at ${columnBox.left}, expected ${expectedLeft} in ${viewWidth}px`);
+  }
+  settingsFrame.style.minWidth = frameMinWidth;
+
   // Verify "Get recommended dictionaries..." loads and renders items for the selected language (ja & en).
   const recBtn = settingsWin.document.querySelector('[data-modal-action="show,recommended-dictionaries"]');
   recBtn.click();

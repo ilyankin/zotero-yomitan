@@ -27,13 +27,20 @@
   }
 }
 
-.content-left {
-  background-color: var(--zotero-sidebar-background, transparent);
-  border-right: 1px solid var(--zotero-sidebar-border, transparent);
+/* In a wide window centre the settings column as Yomitan does. The minimum width of the right
+   column shifts it left just enough to keep the popup preview from being clipped. */
+@media (width >= 1300px) {
+  .content-left {
+    flex: 1 1 0;
+  }
+
+  .content-right {
+    min-width: var(--preview-sidebar-expanded-width);
+  }
 }
 
-.content-center {
-  flex: 1 1 auto;
-  margin-left: auto;
-  margin-right: auto;
+/* The column around the sidebar can be wider than the sidebar, so the theme colours go here. */
+.sidebar {
+  background-color: var(--zotero-sidebar-background, var(--background-color));
+  border-right: 1px solid var(--zotero-sidebar-border, transparent);
 }
