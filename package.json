@@ -67,7 +67,7 @@
     "@types/pngjs": "^6.0.5",
     "axe-core": "^4.14.1",
     "dependency-cruiser": "^18.9.1",
-    "esbuild": "0.25.1",
+    "esbuild": "0.28.2",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-promise": "^7.3.0",
