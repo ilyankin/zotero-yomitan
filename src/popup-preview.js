@@ -4,6 +4,11 @@ import {PopupPreviewFrame} from "yomitan/js/pages/settings/popup-preview-frame.j
 import {createHybridApplication, resolveHost} from "./chrome-shim.js";
 
 async function init() {
+  if (document.readyState === "loading") {
+    await new Promise((resolve) => {
+      document.addEventListener("DOMContentLoaded", () => resolve(undefined), {once: true});
+    });
+  }
   const host = resolveHost(window);
   const tabId = host.allocateTabId();
   window.__yomitanPopupPreviewTabId = tabId;
@@ -22,6 +27,7 @@ async function init() {
   popupFactory.prepare();
 
   const preview = new PopupPreviewFrame(application, popupFactory, hotkeyHandler);
+  window.__yomitanPopupPreview = preview;
   await preview.prepare();
 
   document.documentElement.dataset.loaded = "true";

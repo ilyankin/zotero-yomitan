@@ -7,6 +7,7 @@
     "ext/js/background/request-builder.js": ["background.js"],
     "ext/js/comm/anki-connect.js": ["background.js", "settings.js"],
     "ext/js/comm/clipboard-reader.js": ["background.js"],
+    "ext/js/comm/frame-client.js": ["popup-preview.js"],
     "ext/js/dictionary/dictionary-database.js": ["background.js", "dictionary-worker.js"],
     "ext/js/dictionary/dictionary-worker.js": ["settings.js"],
     "ext/js/display/display-content-manager.js": ["background.js", "popup.js", "template-renderer.js"],

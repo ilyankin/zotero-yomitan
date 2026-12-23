@@ -288,7 +288,7 @@ index 38e3e15f81642a48b5d60615e08707ad0e068120..021b4771a3334c3b3da1a8bbee77261b
                                      },
                                      "customPopupCss": {
 diff --git a/ext/js/app/popup.js b/ext/js/app/popup.js
-index 7aa6d1c6c1c9191907654a6de52bf3fb311adca1..f2e2fca68f1b0fd9a49aabc133da9c1e4c0e51c5 100644
+index 7aa6d1c6c1c9191907654a6de52bf3fb311adca1..49a162a88bcd8991648a1cb23053340bac4c4187 100644
 --- a/ext/js/app/popup.js
 +++ b/ext/js/app/popup.js
 @@ -69,7 +69,7 @@ export class Popup extends EventDispatcher {
@@ -300,6 +300,16 @@ index 7aa6d1c6c1c9191907654a6de52bf3fb311adca1..f2e2fca68f1b0fd9a49aabc133da9c1e
          /** @type {?import('core').Timeout} */
          this._hidePopupTimer = null;
  
+@@ -847,7 +847,8 @@ export class Popup extends EventDispatcher {
+         /** @type {import('display').WindowApiMessage<TName>} */
+         const message = {action, params};
+         const messageWrapper = this._frameClient.createMessage(message);
+-        contentWindow.postMessage(messageWrapper, this._targetOrigin);
++        const postMessageTargetOrigin = this._targetOrigin.startsWith('chrome://') ? '*' : this._targetOrigin;
++        contentWindow.postMessage(messageWrapper, postMessageTargetOrigin);
+     }
+ 
+     /**
 diff --git a/ext/js/app/theme-controller.js b/ext/js/app/theme-controller.js
 index 28eccc67943d2a59376d96d49e231cb54d8688bc..0b79bff2f73493f301ecc34ae380b76d91b89773 100644
 --- a/ext/js/app/theme-controller.js
@@ -435,6 +445,41 @@ index 672e19fd65463d09ceed9785d5957bb7635628f7..4535bba34def2179d4c216dc80b56f87
          // See browser-specific notes in getText
          if (
              this._isFirefox() &&
+diff --git a/ext/js/comm/frame-client.js b/ext/js/comm/frame-client.js
+index fb90bb2f491061ee3b72880090c03ca1363e0b33..8b8e2e98cf06c2fbbea50cc65eee8de0a2090ecb 100644
+--- a/ext/js/comm/frame-client.js
++++ b/ext/js/comm/frame-client.js
+@@ -109,7 +109,8 @@ export class FrameClient {
+                 }
+                 if (!validOrigin) { throw new Error('Unexpected frame origin'); }
+ 
+-                contentWindow.postMessage({action, params}, targetOrigin);
++                const postMessageTargetOrigin = targetOrigin.startsWith('chrome://') ? '*' : targetOrigin;
++                contentWindow.postMessage({action, params}, postMessageTargetOrigin);
+             };
+ 
+             /** @type {import('extension').ChromeRuntimeOnMessageCallback<import('application').ApiMessageAny>} */
+@@ -126,6 +127,12 @@ export class FrameClient {
+                     if (!isObjectNotArray(message)) { return; }
+                     const {action, params} = message;
+                     if (!isObjectNotArray(params)) { return; }
++                    if (frameLoadedResolve !== null && !FrameClient.isFrameAboutBlank(frame)) {
++                        const readyState = frame.contentDocument?.readyState;
++                        if (readyState === 'interactive' || readyState === 'complete') {
++                            onLoad();
++                        }
++                    }
+                     await frameLoadedPromise;
+                     if (timer === null) { return; } // Done
+ 
+@@ -167,6 +174,7 @@ export class FrameClient {
+                     return;
+                 }
+ 
++                frame.removeEventListener('load', onLoad);
+                 frameLoadedResolve();
+                 frameLoadedResolve = null;
+                 frameLoadedReject = null;
 diff --git a/ext/js/dictionary/dictionary-database.js b/ext/js/dictionary/dictionary-database.js
 index 6b3d083d7fab61650354a4bbc3fef84755667d79..2dac22990529e09e57471d35011bd54300ea5291 100644
 --- a/ext/js/dictionary/dictionary-database.js
@@ -731,7 +776,7 @@ index a17dc215f130b452abbc8ac5894d29cc912d96c4..df6956587093f1df5a2f7bb7db4a28b2
              }
          }
 diff --git a/ext/js/pages/settings/popup-preview-controller.js b/ext/js/pages/settings/popup-preview-controller.js
-index baf4e627c98c9f1bc79462909ee30b3955823b03..214a454832daf44dab23f770588da65edee0c7a6 100644
+index baf4e627c98c9f1bc79462909ee30b3955823b03..9b6597aef3f5a284a9f79b40be7ea2698ebc7cd4 100644
 --- a/ext/js/pages/settings/popup-preview-controller.js
 +++ b/ext/js/pages/settings/popup-preview-controller.js
 @@ -26,7 +26,7 @@ export class PopupPreviewController {
@@ -752,8 +797,18 @@ index baf4e627c98c9f1bc79462909ee30b3955823b03..214a454832daf44dab23f770588da65e
      }
  
      // Private
+@@ -115,7 +115,8 @@ export class PopupPreviewController {
+      */
+     _invoke(action, params) {
+         if (this._frame === null || this._frame.contentWindow === null) { return; }
+-        this._frame.contentWindow.postMessage({action, params}, this._targetOrigin);
++        const postMessageTargetOrigin = this._targetOrigin.startsWith('chrome://') ? '*' : this._targetOrigin;
++        this._frame.contentWindow.postMessage({action, params}, postMessageTargetOrigin);
+     }
+ }
+ 
 diff --git a/ext/js/pages/settings/popup-preview-frame.js b/ext/js/pages/settings/popup-preview-frame.js
-index be1e8ee5ad1d93c06a2e77a9c0458f39002e678a..fbb91f2bf1e66817fa717d901c6370bdd8cae7c5 100644
+index be1e8ee5ad1d93c06a2e77a9c0458f39002e678a..b06a9e75aa23ae3cc874d86e80f9ae190e9a368a 100644
 --- a/ext/js/pages/settings/popup-preview-frame.js
 +++ b/ext/js/pages/settings/popup-preview-frame.js
 @@ -57,7 +57,7 @@ export class PopupPreviewFrame {
@@ -765,6 +820,15 @@ index be1e8ee5ad1d93c06a2e77a9c0458f39002e678a..fbb91f2bf1e66817fa717d901c6370bd
          /** @type {import('language').LanguageSummary[]} */
          this._languageSummaries = [];
          /** @type {ThemeController} */
+@@ -131,7 +131,7 @@ export class PopupPreviewFrame {
+      * @returns {Promise<import('settings').ProfileOptions>}
+      */
+     async _apiOptionsGet(optionsContext) {
+-        const options = await /** @type {(optionsContext: import('settings').OptionsContext) => Promise<import('settings').ProfileOptions>} */ (this._apiOptionsGetOld)(optionsContext);
++        const options = structuredClone(await /** @type {(optionsContext: import('settings').OptionsContext) => Promise<import('settings').ProfileOptions>} */ (this._apiOptionsGetOld)(optionsContext));
+         options.general.enable = true;
+         options.general.debugInfo = false;
+         options.general.popupWidth = 400;
 diff --git a/ext/js/pages/settings/settings-display-controller.js b/ext/js/pages/settings/settings-display-controller.js
 index ba48ce83ade67ec1679ed449f3544f6d5d7a3d93..ff3f3a40a613ed088a324f949c72f28f0f36b986 100644
 --- a/ext/js/pages/settings/settings-display-controller.js
@@ -804,7 +868,12 @@ index 1daffed3dd45b77ce5d129434db4a75c3185555e..c05241a6be9514a430c32ebef32590f2
 -        /** @type {Set<{cancel: () => void}>} */
 -        this._invocations = new Set();
 -    }
--
++  constructor() {
++    this._frame = null;
++    this._frameUrl = chrome.runtime.getURL('/template-renderer.html');
++    this._rendererPromise = null;
++  }
+ 
 -    /**
 -     * @param {string} template
 -     * @param {import('template-renderer').PartialOrCompositeRenderData} data
@@ -853,12 +922,6 @@ index 1daffed3dd45b77ce5d129434db4a75c3185555e..c05241a6be9514a430c32ebef32590f2
 -            style.margin = '0';
 -            style.padding = '0';
 -            style.pointerEvents = 'none';
-+  constructor() {
-+    this._frame = null;
-+    this._frameUrl = chrome.runtime.getURL('/template-renderer.html');
-+    this._rendererPromise = null;
-+  }
-+
 +  async _ensureRenderer() {
 +    if (this._rendererPromise !== null) return await this._rendererPromise;
 +    this._rendererPromise = new Promise((resolve, reject) => {
@@ -877,10 +940,25 @@ index 1daffed3dd45b77ce5d129434db4a75c3185555e..c05241a6be9514a430c32ebef32590f2
 -            this._frameLoading = true;
 -            this._frameLoadPromise = this._loadFrame(this._frame, this._frameUrl)
 -                .finally(() => { this._frameLoading = false; });
--        }
++        if (Date.now() > deadline) {
++          reject(new Error('Timeout waiting for template-renderer.html'));
++          return;
+         }
 -        await this._frameLoadPromise;
 -    }
--
++        setTimeout(poll, 25);
++      };
++      frame.addEventListener('load', poll, {once: true});
++      frame.src = this._frameUrl;
++      document.body.appendChild(frame);
++      poll();
++    }).catch((err) => {
++      this._rendererPromise = null;
++      throw err;
++    });
++    return await this._rendererPromise;
++  }
+ 
 -    /**
 -     * @param {HTMLIFrameElement} frame
 -     * @param {string} url
@@ -922,14 +1000,22 @@ index 1daffed3dd45b77ce5d129434db4a75c3185555e..c05241a6be9514a430c32ebef32590f2
 -                if (!(typeof data === 'object' && data !== null && data.action === 'ready')) { return; }
 -                updateState(0x4);
 -            };
--
++  async render(template, data, type) {
++    const renderer = await this._ensureRenderer();
++    return renderer.render(template, data, type);
++  }
+ 
 -            /** @type {?number} */
 -            let timer = window.setTimeout(() => {
 -                timer = null;
 -                cleanup();
 -                reject(new Error('Timeout'));
 -            }, timeout);
--
++  async renderMulti(items) {
++    const renderer = await this._ensureRenderer();
++    return renderer.renderMulti(items);
++  }
+ 
 -            frame.removeAttribute('src');
 -            frame.removeAttribute('srcdoc');
 -            frame.addEventListener('load', onLoad, false);
@@ -1035,35 +1121,9 @@ index 1daffed3dd45b77ce5d129434db4a75c3185555e..c05241a6be9514a430c32ebef32590f2
 -
 -        for (const invocation of this._invocations) {
 -            invocation.cancel();
-+        if (Date.now() > deadline) {
-+          reject(new Error('Timeout waiting for template-renderer.html'));
-+          return;
-         }
+-        }
 -        this._invocations.clear();
 -    }
-+        setTimeout(poll, 25);
-+      };
-+      frame.addEventListener('load', poll, {once: true});
-+      frame.src = this._frameUrl;
-+      document.body.appendChild(frame);
-+      poll();
-+    }).catch((err) => {
-+      this._rendererPromise = null;
-+      throw err;
-+    });
-+    return await this._rendererPromise;
-+  }
-+
-+  async render(template, data, type) {
-+    const renderer = await this._ensureRenderer();
-+    return renderer.render(template, data, type);
-+  }
-+
-+  async renderMulti(items) {
-+    const renderer = await this._ensureRenderer();
-+    return renderer.renderMulti(items);
-+  }
-+
 +  async getModifiedData(data, type) {
 +    const renderer = await this._ensureRenderer();
 +    return JSON.parse(JSON.stringify(renderer.getModifiedData(data, type)));
