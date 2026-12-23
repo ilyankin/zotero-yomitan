@@ -130,7 +130,8 @@ export class ActionPopupManager {
       ) {
         return;
       }
-      if (target instanceof Element && target.closest?.(".yomitan-toolbar-button")) {
+      // `Element` is not defined in the bootstrap scope.
+      if (/** @type {Element | null} */ (target)?.closest?.(".yomitan-toolbar-button")) {
         return;
       }
       const bounds = entry?.lastPanelBounds;
@@ -273,6 +274,15 @@ export class ActionPopupManager {
       }
     }
     return true;
+  }
+
+  /**
+   * @param {Window} frameWin
+   * @returns {XULPopupPanelElement | null}
+   */
+  getPanelForFrame(frameWin) {
+    const hostWindow = this._hostWindowByFrameWin.get(frameWin);
+    return (hostWindow && this._byWindow.get(hostWindow)?.panel) || null;
   }
 
   /** @param {Window | null | undefined} hostWindow */

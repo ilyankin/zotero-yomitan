@@ -2,6 +2,7 @@ import {ThemeController} from "yomitan/js/app/theme-controller.js";
 import {HotkeyHelpController} from "yomitan/js/input/hotkey-help-controller.js";
 import {HotkeyUtil} from "yomitan/js/input/hotkey-util.js";
 import {createHybridApplication, resolveHost} from "./chrome-shim.js";
+import {useHostMenuForSelects} from "./panel-select.js";
 
 /**
  * @typedef {import("../types/runtime.js").YomitanProfileOptions & {
@@ -171,6 +172,8 @@ async function init() {
       );
     });
   }
+
+  useHostMenuForSelects((...args) => host.openPanelSelectMenu(window, ...args));
 
   for (const btn of document.querySelectorAll(".action-open-settings")) {
     btn.addEventListener("click", () => {

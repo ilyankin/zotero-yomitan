@@ -258,6 +258,7 @@ declare module "yomitan/js/language/text-scanner.js" {
     prepare(): void;
     setOptions(options: Record<string, unknown>): void;
     setEnabled(enabled: boolean): void;
+    clearSelection(): void;
     _scanTimerClear?(): void;
     on(eventName: "searchSuccess", callback: (event: TextScannerSearchSuccessEvent) => void): void;
     on(eventName: "searchError", callback: (event: TextScannerSearchErrorEvent) => void): void;

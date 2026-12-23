@@ -42,6 +42,29 @@ function getPopupFrame(doc) {
   return doc.querySelector("#yomitan-popup-panel iframe");
 }
 
+// A select inside a XUL panel is opened as a host menu, which has to sit right under the control.
+async function pickFromPanelSelect(panel, frameWin, select, index) {
+  select.dispatchEvent(new frameWin.MouseEvent("mousedown", {bubbles: true, cancelable: true, button: 0}));
+  const menu = await waitFor(
+    () => {
+      const el = panel.querySelector("menupopup");
+      return el?.state === "open" ? el : null;
+    },
+    5000,
+    50,
+    "select menu opened",
+  );
+  const box = select.getBoundingClientRect();
+  const menuBox = menu.getOuterScreenRect();
+  const offsetX = menuBox.left - (frameWin.mozInnerScreenX + box.left);
+  const offsetY = menuBox.top - (frameWin.mozInnerScreenY + box.bottom);
+  if (Math.abs(offsetX) > 16 || Math.abs(offsetY) > 16) {
+    throw new Error(`Select menu is off its control by ${offsetX}, ${offsetY}`);
+  }
+  menu.activateItem(menu.children[index]);
+  await waitFor(() => menu.state === "closed", 5000, 50, "select menu closed");
+}
+
 function getFirstHeadwordText(popupDoc) {
   const hw = popupDoc?.querySelector("#dictionary-entries .entry .headword-term");
   if (!hw) return null;
@@ -689,6 +712,26 @@ async function testSnapshot(mainWin, doc) {
   );
   const snapshotHighlightCount = snapWin.document.querySelectorAll(".yomitan-zotero-highlight-box").length;
 
+  const regressions = [];
+  const panel = mainWin.document.getElementById("yomitan-popup-panel");
+  await waitFor(() => panel.state === "open", 5000, 50, "Snapshot popup panel open");
+  const wordTop = snapWin.mozInnerScreenY + rect1.top;
+  const wordBottom = snapWin.mozInnerScreenY + rect1.bottom;
+  // The popup goes above the word when the window has no room below it. The panel's outer rect includes margins.
+  const popupTop = panel.getOuterScreenRect().top;
+  const popupBottom = popupTop + panel.querySelector("iframe").getBoundingClientRect().height;
+  if (popupTop < wordBottom && popupBottom > wordTop + 1) {
+    regressions.push(`popup ${popupTop}..${popupBottom} covers the scanned word at ${wordTop}..${wordBottom}`);
+  }
+  Zotero.Yomitan.hidePopupForWindow(mainWin);
+  await waitFor(() => panel.state === "closed", 5000, 50, "Snapshot popup panel closed");
+  handle.scanAt(rect1.left + rect1.width / 2, rect1.top + rect1.height / 2);
+  try {
+    await waitFor(() => panel.state === "open", 3000, 50, "repeat scan");
+  } catch {
+    regressions.push("popup did not reopen on a repeated scan of the same word");
+  }
+
   // 2. Selection lookup on <ruby>内容<rt>ないよう</rt></ruby>
   const p2 = snapWin.document.getElementById("snap-p2");
   const rubyBase = p2.querySelector("ruby").firstChild;
@@ -709,9 +752,34 @@ async function testSnapshot(mainWin, doc) {
     "Snapshot selection lookup for 内容",
   );
   const snapPopupWin = getPopupFrame(doc)?.contentWindow;
+  const parserContainer = snapPopupWin.document.getElementById("query-parser-mode-container");
+  const parserSelect = snapPopupWin.document.getElementById("query-parser-mode-select");
+  parserContainer.closest("#query-parser-container").hidden = false;
+  parserContainer.hidden = false;
+  for (const name of ["first", "second"]) {
+    const option = snapPopupWin.document.createElement("option");
+    option.value = option.textContent = name;
+    parserSelect.append(option);
+  }
+  let parserChanges = 0;
+  parserSelect.addEventListener("change", () => parserChanges++);
+  await waitFor(() => panel.state === "open", 5000, 50, "popup open before picking a parser");
+  await pickFromPanelSelect(panel, snapPopupWin, parserSelect, parserSelect.options.length - 1);
+  await waitFor(() => parserChanges === 1, 5000, 50, "parser select change");
+  if (panel.state !== "open") regressions.push("closing the parser menu closed the popup");
+  if (!snapWin.document.querySelector(".yomitan-zotero-highlight-box")) {
+    regressions.push("closing the parser menu cleared the highlight");
+  }
   const snapshotDeepLink = String(snapPopupWin?.__yomitanPopup?.display?._history?.state?.url || "");
   Zotero.Yomitan.hidePopupForWindow(mainWin);
-  return {snapshotReaderType, snapshotHoverTerm, snapshotHighlightCount, snapshotSelectionTerm, snapshotDeepLink};
+  return {
+    snapshotReaderType,
+    snapshotHoverTerm,
+    snapshotHighlightCount,
+    snapshotSelectionTerm,
+    snapshotDeepLink,
+    regressions,
+  };
 }
 
 async function testTabUnloadReattach(mainWin, doc) {
@@ -2156,8 +2224,12 @@ async function exercise() {
     50,
     "profile selector visible in action popup",
   );
-  profileSelect.value = "1";
-  profileSelect.dispatchEvent(new actionFrame.contentWindow.Event("change", {bubbles: true}));
+  await pickFromPanelSelect(
+    mainWin.document.getElementById("yomitan-action-popup-panel"),
+    actionFrame.contentWindow,
+    profileSelect,
+    1,
+  );
   await waitFor(
     async () => (await actionApi.optionsGetFull()).profileCurrent === 1,
     5000,
@@ -2261,6 +2333,20 @@ async function exercise() {
     50,
     "action popup reopened for settings",
   );
+  const actionPanel = mainWin.document.getElementById("yomitan-action-popup-panel");
+  mainWin.document.documentElement.dispatchEvent(
+    new mainWin.PointerEvent("pointerdown", {bubbles: true, screenX: 1, screenY: 1}),
+  );
+  let actionPopupClosedOutside = true;
+  try {
+    await waitFor(() => actionPanel.state === "closed", 3000, 50, "outside click");
+  } catch {
+    actionPopupClosedOutside = false;
+  }
+  if (!actionPopupClosedOutside) Zotero.Yomitan._actionPopupManager.hideForWindow(mainWin);
+  await waitFor(() => actionPanel.state === "closed", 5000, 50, "action popup closed before reopening");
+  toolbarBtn.click();
+  await waitFor(() => actionPanel.state === "open", 5000, 50, "action popup open again for settings");
   actionFrameForSettings.contentDocument.querySelector(".action-open-settings").click();
   await waitFor(
     () => mainWin.document.getElementById("yomitan-action-popup-panel")?.state === "closed",
@@ -2284,6 +2370,7 @@ async function exercise() {
     actionPopupToggledEnable,
     actionPopupSwitchedProfile,
     actionPopupOpenedSettings,
+    actionPopupClosedOutside,
     searchTabCheck,
     infoTabCheck,
     searchMenuCheck,

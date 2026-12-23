@@ -1029,6 +1029,10 @@ try {
       /^zotero:\/\/select\/library\/items\/[A-Z0-9]+$/i.test(first.snapshotDeepLink),
       `Expected Zotero select deep-link for Snapshot, got: ${first.snapshotDeepLink}`,
     );
+    assert.deepEqual(
+      {popup: first.regressions, actionPopupClosedOutside: first.actionPopupClosedOutside},
+      {popup: [], actionPopupClosedOutside: true},
+    );
     await verifyTemplateParity(JSON.parse(await readFile(join(profile, "templates.json"), "utf8")));
 
     const second = await launch("second");

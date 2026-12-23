@@ -39,31 +39,15 @@ function getScreenAnchorRect(win, mainWindow, rects) {
     maxBottom = first.bottom;
   }
 
-  let offsetX = 0;
-  let offsetY = 0;
-  let cur = win;
-  while (cur && cur !== mainWindow) {
-    let frameEl;
-    try {
-      frameEl = cur.frameElement;
-    } catch {
-      break;
-    }
-    if (!frameEl) break;
-    const frameRect = frameEl.getBoundingClientRect();
-    offsetX += frameRect.left;
-    offsetY += frameRect.top;
-    cur = cur.parent;
-  }
-
-  const screenBaseX = typeof mainWindow?.mozInnerScreenX === "number" ? mainWindow.mozInnerScreenX : 0;
-  const screenBaseY = typeof mainWindow?.mozInnerScreenY === "number" ? mainWindow.mozInnerScreenY : 0;
+  // The text window's own origin also covers the chrome <browser> offset, which a frameElement walk cannot cross.
+  const screenBaseX = win.mozInnerScreenX || 0;
+  const screenBaseY = win.mozInnerScreenY || 0;
 
   return {
-    left: screenBaseX + offsetX + minLeft,
-    top: screenBaseY + offsetY + minTop,
-    right: screenBaseX + offsetX + maxRight,
-    bottom: screenBaseY + offsetY + maxBottom,
+    left: screenBaseX + minLeft,
+    top: screenBaseY + minTop,
+    right: screenBaseX + maxRight,
+    bottom: screenBaseY + maxBottom,
   };
 }
 
@@ -231,7 +215,6 @@ async function attachReaderWindow(bridge) {
   if (document.documentElement?.dataset) document.documentElement.dataset.yomitanStage = "app";
 
   const highlight = createHighlightOverlay(document);
-  const clearHighlight = () => highlight.clear();
   const textSourceGenerator = new TextSourceGenerator();
   const textScanner = new TextScanner({
     api,
@@ -242,6 +225,11 @@ async function attachReaderWindow(bridge) {
     textSourceGenerator,
     browser: "firefox",
   });
+  // Runs when the popup is hidden. The scanner skips the word it still holds, so it has to forget it too.
+  const clearHighlight = () => {
+    highlight.clear();
+    textScanner.clearSelection();
+  };
 
   /** @type {import("../types/runtime.js").YomitanProfileOptions | null} */
   let currentOptions = null;

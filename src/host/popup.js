@@ -113,7 +113,9 @@ export class PopupManager {
     panel.append(frame);
     doc.documentElement.append(panel);
 
-    panel.addEventListener("popuphidden", () => {
+    panel.addEventListener("popuphidden", (event) => {
+      // A select menu is a child of the panel; closing it must not count as closing the popup.
+      if (event.target !== panel) return;
       try {
         frame.contentWindow?.__yomitanPopup?.onVisibilityChange?.(false);
       } catch {}
@@ -352,6 +354,15 @@ export class PopupManager {
       }
     }
     return null;
+  }
+
+  /**
+   * @param {Window} frameWin
+   * @returns {XULPopupPanelElement | null}
+   */
+  getPanelForFrame(frameWin) {
+    const win = this.resolveHostWindowForPopupFrame(frameWin);
+    return (win && this._popupByWindow.get(win)?.panel) || null;
   }
 
   /** @param {Window | null | undefined} frameWin */

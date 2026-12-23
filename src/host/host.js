@@ -38,6 +38,7 @@ import {performHttpRequest} from "./http.js";
 import {detectPlatformInfo, getTopChromeWindow, isDeadObject, isWindowAlive} from "./platform.js";
 import {PopupManager} from "./popup.js";
 import {ReaderBridge} from "./reader-bridge.js";
+import {openSelectMenu} from "./select-menu.js";
 import {createStorageManager} from "./storage.js";
 import {closePluginTabsInAllWindows, openOrSelectPluginTab} from "./tabs.js";
 
@@ -466,6 +467,18 @@ export class YomitanHost {
   /** @param {Window | null | undefined} frameWin */
   hideActionPopup(frameWin) {
     this._actionPopupManager.hideByFrame(frameWin);
+  }
+
+  /**
+   * @param {Window} frameWin
+   * @param {HTMLElement} anchorEl
+   * @param {string[]} labels
+   * @param {number} selected
+   * @param {(index: number) => void} onPick
+   */
+  openPanelSelectMenu(frameWin, anchorEl, labels, selected, onPick) {
+    const panel = this._actionPopupManager.getPanelForFrame(frameWin) || this._popupManager.getPanelForFrame(frameWin);
+    if (panel) openSelectMenu(panel, frameWin, anchorEl, labels, selected, onPick);
   }
 
   /** @param {Window | null | undefined} hostWindow */

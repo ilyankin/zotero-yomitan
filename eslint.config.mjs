@@ -101,7 +101,8 @@ export default [
     languageOptions: {
       ecmaVersion: 2024,
       sourceType: "module",
-      globals: zoteroPrivilegedGlobals,
+      // The bootstrap scope has no DOM constructors; take them from a window.
+      globals: {...zoteroPrivilegedGlobals, Element: "off", HTMLElement: "off", Node: "off"},
     },
   },
   {

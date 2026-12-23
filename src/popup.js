@@ -7,6 +7,7 @@ import {DocumentFocusController} from "yomitan/js/dom/document-focus-controller.
 import {HotkeyHandler} from "yomitan/js/input/hotkey-handler.js";
 import {withJapaneseFallback} from "./core/popup-font.js";
 import {createHybridApplication, resolveHost} from "./chrome-shim.js";
+import {useHostMenuForSelects} from "./panel-select.js";
 
 function getDefaultOptionsContext() {
   return {depth: 0, url: "zotero://reader"};
@@ -27,6 +28,9 @@ async function init() {
   let cursorExitTimer = null;
   /** @type {Display | null} */
   let display = null;
+
+  // The settings preview is an ordinary tab frame, where native lists open in the right place.
+  if (!isEmbeddedPreview) useHostMenuForSelects((...args) => host.openPanelSelectMenu(window, ...args));
 
   function clearCursorExitTimer() {
     if (cursorExitTimer !== null) {
