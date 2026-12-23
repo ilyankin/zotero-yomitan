@@ -18,7 +18,7 @@ const commit = "a".repeat(40);
 function simulation(failure, releaseInfo = metadata, releaseBytes = bytes) {
   const events = [];
   let release;
-  let data = empty();
+  const feeds = {"updates.json": empty(), "updates-beta.json": empty()};
   const io = {
     checkTag: () => {},
     list: () => (release ? [release] : []),
@@ -53,23 +53,34 @@ function simulation(failure, releaseInfo = metadata, releaseBytes = bytes) {
       release.draft = false;
       release.published_at = "2026-12-22T00:00:00Z";
     },
-    readUpdates: () => {
-      events.push("read-feed");
-      return {sha: "old-sha", data};
+    readUpdates: (feed) => {
+      events.push(`read:${feed}`);
+      return {sha: "old-sha", data: feeds[feed]};
     },
-    writeUpdates: (sha, next) => {
-      events.push("write-feed");
+    writeUpdates: (feed, sha, next) => {
+      events.push(`write:${feed}`);
       assert.equal(sha, "old-sha");
       if (failure === "conflict") throw new Error("409 concurrent feed change");
-      data = next;
+      feeds[feed] = next;
     },
   };
-  return {io, events, data: () => data};
+  return {io, events, data: (feed = "updates.json") => feeds[feed]};
 }
 
-test("stable tags start at 0.9.0 and match the source and packaged manifest exactly", () => {
+test("release tags start at 0.9.0 and match the source and packaged manifest exactly", () => {
   for (const tag of ["v0.9.0", "v1.0.0", "v12.10.1"]) assert.equal(releaseVersion(tag), tag.slice(1));
-  for (const tag of ["v0.2.0", "v0.8.99", "v01.0.0", "v1.0.0-rc.1", "v1.0.0+meta", "1.0.0", "v1.0", "v1.0.0\n"]) {
+  for (const tag of [
+    "v0.2.0",
+    "v0.8.99",
+    "v01.0.0",
+    "v1.0.0-rc.1",
+    "v1.0.0-beta",
+    "v1.0.0-beta.0",
+    "v1.0.0+meta",
+    "1.0.0",
+    "v1.0",
+    "v1.0.0\n",
+  ]) {
     assert.throws(() => releaseVersion(tag));
   }
   assert.throws(() => releaseMetadata("v1.0.0", bytes, manifest), /Tag differs/);
@@ -112,13 +123,20 @@ test("local publication simulation verifies both assets before and after publica
     "publish",
     "download:zotero-yomitan.xpi",
     "download:SHA256SUMS",
-    "read-feed",
-    "write-feed",
+    "read:updates.json",
+    "write:updates.json",
+    "read:updates-beta.json",
+    "write:updates-beta.json",
   ]);
+  assert.deepEqual(data("updates-beta.json").addons[id].updates, [metadata.update]);
   assert.deepEqual(data().addons[id].updates, [metadata.update]);
   events.length = 0;
   publishRelease(metadata, commit, io);
-  assert(!events.includes("create-draft") && !events.includes("publish") && !events.includes("write-feed"));
+  assert(
+    !events.includes("create-draft") &&
+      !events.includes("publish") &&
+      !events.some((event) => event.startsWith("write:")),
+  );
 });
 
 test("upload, checksum and publication failures cannot update the feed; CAS conflict leaves published assets intact", () => {
@@ -126,7 +144,7 @@ test("upload, checksum and publication failures cannot update the feed; CAS conf
     const {io, events, data} = simulation(failure);
     assert.throws(() => publishRelease(metadata, commit, io));
     assert.deepEqual(data(), empty());
-    if (failure !== "conflict") assert(!events.includes("read-feed"));
+    if (failure !== "conflict") assert(!events.some((event) => event.startsWith("read:")));
     else assert(events.includes("publish"));
   }
 });
@@ -156,7 +174,7 @@ test("tag movement, missing assets and failure to become public block the feed",
       io.view = () => ({...view(), assets: []});
     } else io.publish = () => {};
     assert.throws(() => publishRelease(metadata, commit, io));
-    assert(!events.includes("read-feed"));
+    assert(!events.some((event) => event.startsWith("read:")));
   }
 });
 
@@ -207,22 +225,28 @@ if (args[0] === 'release' && args[1] === 'create') {
 } else if (endpoint.includes('/releases/assets/')) {
   assert(args.includes('Accept: application/octet-stream'));
   process.stdout.write(fs.readFileSync(endpoint.endsWith('/2') ? 'dist/zotero-yomitan.xpi' : 'dist/SHA256SUMS'));
-} else if (endpoint.includes('/contents/updates.json')) {
+} else if (endpoint.includes('/contents/updates')) {
+  const name = endpoint.split('/contents/')[1].split('?')[0];
   if (args.includes('PUT')) {
     const payload = JSON.parse(fs.readFileSync(0, 'utf8'));
     assert.equal(payload.sha, state.sha);
     assert.equal(payload.branch, 'main');
     assert(!state.release.draft && state.release.published_at);
-    state.feed = JSON.parse(Buffer.from(payload.content, 'base64'));
+    state.feeds[name] = JSON.parse(Buffer.from(payload.content, 'base64'));
     state.writes++;
-  } else response = {sha:state.sha, content:Buffer.from(JSON.stringify(state.feed)).toString('base64')};
+  } else response = {sha:state.sha, content:Buffer.from(JSON.stringify(state.feeds[name])).toString('base64')};
 } else throw new Error('Unexpected mock call ' + JSON.stringify(args));
 fs.writeFileSync('state.json', JSON.stringify(state));
 if (response) process.stdout.write(JSON.stringify(response));
 `,
       {mode: 0o755},
     );
-    const initial = {calls: [], sha: "contents-blob-sha", feed: empty(), writes: 0};
+    const initial = {
+      calls: [],
+      sha: "contents-blob-sha",
+      feeds: {"updates.json": empty(), "updates-beta.json": empty()},
+      writes: 0,
+    };
     const reset = () => writeFileSync(join(root, "state.json"), JSON.stringify(initial));
     const invoke = (extra = {}) =>
       spawnSync(process.execPath, [cli], {
@@ -242,14 +266,14 @@ if (response) process.stdout.write(JSON.stringify(response));
     const result = invoke();
     assert.equal(result.status, 0, result.stderr);
     let state = JSON.parse(readFileSync(join(root, "state.json"), "utf8"));
-    assert.equal(state.writes, 1);
+    assert.equal(state.writes, 2);
     assert.equal(
-      state.feed.addons[id].updates[0].update_hash,
+      state.feeds["updates.json"].addons[id].updates[0].update_hash,
       `sha256:${releaseMetadata("v0.9.0", bigXpi, manifest).hash}`,
     );
     assert.equal(invoke().status, 0);
     state = JSON.parse(readFileSync(join(root, "state.json"), "utf8"));
-    assert.equal(state.writes, 1, "Published rerun must not create another feed commit");
+    assert.equal(state.writes, 2, "Published rerun must not create another feed commit");
     for (const extra of [
       {GITHUB_EVENT_NAME: "pull_request"},
       {GITHUB_REF: "refs/heads/main"},
@@ -273,7 +297,7 @@ if (response) process.stdout.write(JSON.stringify(response));
     state = JSON.parse(readFileSync(join(root, "state.json"), "utf8"));
     assert.equal(state.release.prerelease, false);
     assert.equal(
-      state.feed.addons[id].updates[0].update_link,
+      state.feeds["updates.json"].addons[id].updates[0].update_link,
       "https://github.com/ilyankin/zotero-yomitan/releases/download/v1.0.0/zotero-yomitan.xpi",
     );
     assert.equal(invoke(stableEnv).status, 0);
@@ -282,7 +306,7 @@ if (response) process.stdout.write(JSON.stringify(response));
   }
 });
 
-test("0.x publishes as GitHub prerelease and 1.x as regular release; both update the versioned feed", () => {
+test("0.x publishes as GitHub prerelease and 1.x as regular release; both update both feeds", () => {
   for (const version of ["0.9.0", "0.10.1", "1.0.0", "2.1.0"]) {
     const source = {...manifest, version};
     const releaseBytes = archive(source);
@@ -297,9 +321,36 @@ test("0.x publishes as GitHub prerelease and 1.x as regular release; both update
     );
     events.length = 0;
     publishRelease(info, commit, io);
-    assert(!events.includes("publish") && !events.includes("write-feed"));
+    assert(!events.includes("publish") && !events.some((event) => event.startsWith("write:")));
     const list = io.list;
     io.list = () => list().map((release) => ({...release, prerelease: !info.prerelease}));
     assert.throws(() => publishRelease(info, commit, io), /prerelease flag differs/);
   }
+});
+
+test("a beta uses its own feed, is a prerelease, and sorts below its release", () => {
+  const version = "1.0.0-beta.2";
+  const source = structuredClone({...manifest, version});
+  assert.throws(() => releaseMetadata(`v${version}`, archive(source), source), /updates-beta\.json/);
+  source.applications.zotero.update_url = source.applications.zotero.update_url.replace(
+    "updates.json",
+    "updates-beta.json",
+  );
+  const info = releaseMetadata(`v${version}`, archive(source), source);
+  assert.equal(info.prerelease, true);
+
+  const {io, events, data} = simulation(undefined, info, archive(source));
+  publishRelease(info, commit, io);
+  assert.deepEqual(data("updates.json"), empty());
+  assert.deepEqual(data("updates-beta.json").addons[id].updates, [info.update]);
+  assert(!events.some((event) => event.endsWith(":updates.json")));
+
+  let feed = updateManifest(empty(), info);
+  for (const other of ["1.0.0-beta.10", "1.0.0", "0.9.0"]) {
+    feed = updateManifest(feed, {...info, version: other, update: {...info.update, version: other}});
+  }
+  assert.deepEqual(
+    feed.addons[id].updates.map((item) => item.version),
+    ["1.0.0", "1.0.0-beta.10", "1.0.0-beta.2", "0.9.0"],
+  );
 });

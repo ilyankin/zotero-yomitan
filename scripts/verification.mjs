@@ -57,7 +57,7 @@ export function verifyAddon(
   const app = manifest.applications.zotero;
   const hostCode = hostSources.join("\n");
   assert.equal(manifest.manifest_version, 2);
-  assert.match(manifest.version, /^\d+(?:\.\d+){1,3}$/);
+  assert.match(manifest.version, /^\d+(?:\.\d+){1,3}(?:-beta\.\d+)?$/);
   assert.match(String(app.strict_min_version || ""), /^\d+(?:\.\d+){1,3}$/, "Invalid strict_min_version");
   assert.match(String(app.strict_max_version || ""), /^\d+(?:\.\d+|\.\*)+$/, "Invalid strict_max_version");
   assert.ok(
@@ -74,6 +74,11 @@ export function verifyAddon(
   assert(
     url.protocol === "https:" && !(release && /(?:^|\.)invalid\.?$/i.test(url.hostname)),
     "Invalid update_url for this build",
+  );
+  assert.equal(
+    url.pathname.endsWith("/updates-beta.json"),
+    manifest.version.includes("-beta."),
+    "Beta versions, and only they, use updates-beta.json",
   );
   const base = messages(read("locale/en-US/yomitan.ftl"), "en-US");
   const locales = readdirSync("addon/locale", {withFileTypes: true})

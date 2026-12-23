@@ -812,7 +812,7 @@ try {
     );
     assert.ok(
       mockStats.ankiUserAgents.length >= 3 &&
-        mockStats.ankiUserAgents.every((ua) => /^ZoteroYomitan\/[0-9.]+ \(.*Zotero /.test(ua || "")),
+        mockStats.ankiUserAgents.every((ua) => /^ZoteroYomitan\/[0-9.]+(?:-beta\.\d+)? \(.*Zotero /.test(ua || "")),
       `Expected ZoteroYomitan User-Agent on AnkiConnect requests, got: ${JSON.stringify(mockStats.ankiUserAgents)}`,
     );
     assert.ok(mockStats.ankiKeys.length >= 3 && mockStats.ankiKeys.every((k) => k === "secret-test-key"));
@@ -839,7 +839,7 @@ try {
       `Expected default Gecko/Zotero UA on non-Wikimedia fetchAnonymous requests, got: ${JSON.stringify(mockStats.anonUserAgents)}`,
     );
     assert.ok(
-      /^ZoteroYomitan\/[0-9.]+ \(.*Zotero /.test(first.wikimediaAutoUa || ""),
+      /^ZoteroYomitan\/[0-9.]+(?:-beta\.\d+)? \(.*Zotero /.test(first.wikimediaAutoUa || ""),
       `Expected Wikimedia-compliant app UA for commons.wikimedia.org, got: ${first.wikimediaAutoUa}`,
     );
     assert.equal(
@@ -860,7 +860,7 @@ try {
     assert.deepEqual(mockStats.localAudioCookies, [null]);
     assert.deepEqual(mockStats.localAudioAccepts, ["audio/*, */*;q=0.5"]);
     assert.ok(
-      mockStats.localAudioUserAgents.every((ua) => /^ZoteroYomitan\/[0-9.]+ \(.*Zotero /.test(ua || "")),
+      mockStats.localAudioUserAgents.every((ua) => /^ZoteroYomitan\/[0-9.]+(?:-beta\.\d+)? \(.*Zotero /.test(ua || "")),
       `Expected ZoteroYomitan UA on local audio, got: ${JSON.stringify(mockStats.localAudioUserAgents)}`,
     );
     assert.equal(
@@ -872,7 +872,7 @@ try {
     assert.equal(mockStats.dictIndexHeaders.length, 1);
     assert.equal(mockStats.dictIndexHeaders[0].accept, "application/json");
     assert.ok(
-      /^ZoteroYomitan\/[0-9.]+ \(.*Zotero /.test(mockStats.dictIndexHeaders[0]["user-agent"] || ""),
+      /^ZoteroYomitan\/[0-9.]+(?:-beta\.\d+)? \(.*Zotero /.test(mockStats.dictIndexHeaders[0]["user-agent"] || ""),
       `Unexpected dict index UA: ${mockStats.dictIndexHeaders[0]["user-agent"]}`,
     );
     assert.equal(mockStats.dictIndexHeaders[0].cookie, undefined);
@@ -887,7 +887,7 @@ try {
     assert.equal(mockStats.dictDownloadHeaders.length, 1);
     assert.equal(mockStats.dictDownloadHeaders[0].accept, "application/zip, application/octet-stream, */*;q=0.5");
     assert.ok(
-      /^ZoteroYomitan\/[0-9.]+ \(.*Zotero /.test(mockStats.dictDownloadHeaders[0]["user-agent"] || ""),
+      /^ZoteroYomitan\/[0-9.]+(?:-beta\.\d+)? \(.*Zotero /.test(mockStats.dictDownloadHeaders[0]["user-agent"] || ""),
       `Unexpected dict download UA: ${mockStats.dictDownloadHeaders[0]["user-agent"]}`,
     );
     assert.equal(mockStats.dictDownloadHeaders[0].cookie, undefined);

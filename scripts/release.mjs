@@ -15,10 +15,23 @@ export function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
+// Zotero has no update channels, so betas get a feed of their own. Stable releases go into both.
+const STABLE_FEED = "updates.json";
+const BETA_FEED = "updates-beta.json";
+
+/** @param {string} version */
+function feedsFor(version) {
+  return version.includes("-beta.") ? [BETA_FEED] : [STABLE_FEED, BETA_FEED];
+}
+
 /** @param {string} tag */
 export function releaseVersion(tag) {
   assert.equal(tag, tag.trim(), "Unexpected tag whitespace");
-  assert.match(tag, /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/, "Expected stable semver tag");
+  assert.match(
+    tag,
+    /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-beta\.[1-9]\d*)?$/,
+    "Expected a semver tag, optionally with a -beta.N suffix",
+  );
   const version = tag.slice(1);
   assert(compareVersions(version, "0.9.0") >= 0, "Releases start at v0.9.0");
   return version;
@@ -26,9 +39,14 @@ export function releaseVersion(tag) {
 
 /** @param {string} left @param {string} right */
 function compareVersions(left, right) {
-  const a = left.split(".").map(BigInt);
-  const b = right.split(".").map(BigInt);
-  for (let i = 0; i < 3; i++) {
+  // A beta sorts below the release it precedes.
+  const parts = (/** @type {string} */ version) => {
+    const [core, beta] = version.split("-beta.");
+    return [...core.split(".").map(BigInt), beta ? 0n : 1n, BigInt(beta || 0)];
+  };
+  const a = parts(left);
+  const b = parts(right);
+  for (let i = 0; i < a.length; i++) {
     if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;
   }
   return 0;
@@ -44,14 +62,20 @@ export function releaseMetadata(tag, bytes, sourceManifest) {
   assert.equal(manifest.version, version, "Tag differs from manifest version");
   const app = manifest.applications.zotero;
   assert.equal(app.id, pluginId, "Unexpected plugin ID");
-  assert.equal(app.update_url, `https://raw.githubusercontent.com/${repository}/main/updates.json`);
+  const feed = feedsFor(version)[0];
+  assert.equal(
+    app.update_url,
+    `https://raw.githubusercontent.com/${repository}/main/${feed}`,
+    `Version ${version} has to use the ${feed} update feed`,
+  );
   assert.equal(app.strict_min_version, "7.0", "Unreviewed minimum Zotero version");
   assert.equal(app.strict_max_version, "11.*", "Unreviewed maximum Zotero version");
   const hash = sha256(bytes);
   return {
     tag,
     version,
-    prerelease: version.startsWith("0."),
+    prerelease: version.startsWith("0.") || version.includes("-beta."),
+    feeds: feedsFor(version),
     hash,
     checksum: `${hash}  ${xpiName}\n`,
     update: {
@@ -86,7 +110,7 @@ export function updateManifest(current, metadata) {
 
 /**
  * @typedef {{id:number, tag_name:string, draft:boolean, prerelease:boolean, body:string, assets:{id:number, name:string, state:string}[], published_at:string|null}} Release
- * @typedef {{checkTag:()=>void, list:()=>Release[], create:(body:string)=>void, download:(name:string)=>Buffer, publish:()=>void, view:()=>Release, readUpdates:()=>{sha:string, data:UpdateManifest}, writeUpdates:(sha:string, data:UpdateManifest)=>void}} ReleaseIO
+ * @typedef {{checkTag:()=>void, list:()=>Release[], create:(body:string)=>void, download:(name:string)=>Buffer, publish:()=>void, view:()=>Release, readUpdates:(feed:string)=>{sha:string, data:UpdateManifest}, writeUpdates:(feed:string, sha:string, data:UpdateManifest)=>void}} ReleaseIO
  */
 
 /** @param {Metadata} metadata @param {string} commit @param {ReleaseIO} io */
@@ -127,10 +151,12 @@ export function publishRelease(metadata, commit, io) {
   const published = verifyAssets();
   assert(!published.draft && published.published_at, "Release was not published");
   // Read after publication; the contents API SHA is a compare-and-swap, never a force push.
-  io.checkTag();
-  const current = io.readUpdates();
-  const next = updateManifest(current.data, metadata);
-  if (JSON.stringify(next) !== JSON.stringify(current.data)) io.writeUpdates(current.sha, next);
+  for (const feed of metadata.feeds) {
+    io.checkTag();
+    const current = io.readUpdates(feed);
+    const next = updateManifest(current.data, metadata);
+    if (JSON.stringify(next) !== JSON.stringify(current.data)) io.writeUpdates(feed, current.sha, next);
+  }
 }
 
 /** @param {string[]} args @param {string | undefined} [input] */
@@ -208,15 +234,15 @@ function main() {
     publish: () => {
       release(["edit", tag, "--draft=false"]);
     },
-    readUpdates: () => {
-      const file = JSON.parse(gh(["api", `${endpoint}/contents/updates.json?ref=main`]));
+    readUpdates: (feed) => {
+      const file = JSON.parse(gh(["api", `${endpoint}/contents/${feed}?ref=main`]));
       return {sha: file.sha, data: JSON.parse(Buffer.from(file.content, "base64").toString())};
     },
-    writeUpdates: (sha, data) => {
+    writeUpdates: (feed, sha, data) => {
       gh(
-        ["api", "--method", "PUT", `${endpoint}/contents/updates.json`, "--input", "-"],
+        ["api", "--method", "PUT", `${endpoint}/contents/${feed}`, "--input", "-"],
         JSON.stringify({
-          message: `Release ${tag}: update Zotero feed`,
+          message: `Release ${tag}: update ${feed}`,
           branch: "main",
           sha,
           content: Buffer.from(JSON.stringify(data, null, 2) + "\n").toString("base64"),

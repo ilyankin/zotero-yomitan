@@ -1,6 +1,9 @@
 name: Verify Zotero port
 on:
   push:
+    # Other branches are checked through their pull request, so that each change runs once.
+    branches: [main]
+    tags: ["v*"]
   pull_request:
   schedule:
     - cron: "0 6 * * 1"
@@ -9,10 +12,17 @@ on:
 permissions:
   contents: read
 
+# A newer push replaces the run in progress. Tag runs publish a release and are never cancelled.
+concurrency:
+  group: verify-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      zotero-matrix: ${{ steps.zotero.outputs.matrix }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -22,6 +32,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts
+      # Scheduled and manual runs also test the current Zotero release and beta.
+      - id: zotero
+        env:
+          LATEST: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '--latest' || '' }}
+        run: node scripts/zotero-matrix.mjs $LATEST
       - run: npm run check
       - run: npm run verify:reproducible
       - run: npm run test:mutation
@@ -55,17 +70,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - zotero: "7.0.32"
-            ext: "tar.bz2"
-          - zotero: "8.0.4"
-            ext: "tar.xz"
-          - zotero: "9.0.6"
-            ext: "tar.xz"
-          - zotero: "10.0.11"
-            ext: "tar.xz"
-          - zotero: "11.0"
-            ext: "tar.xz"
+        include: ${{ fromJSON(needs.verify.outputs.zotero-matrix) }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -84,16 +89,16 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ runner.temp }}/zotero-cache
-          key: zotero-linux-${{ matrix.zotero }}-${{ matrix.ext }}
+          key: zotero-linux-${{ matrix.zotero }}
       - name: Download and extract Zotero ${{ matrix.zotero }}
         env:
           ZOTERO_VERSION: ${{ matrix.zotero }}
-          ZOTERO_EXT: ${{ matrix.ext }}
+          ZOTERO_URL: ${{ matrix.url }}
         run: |
           mkdir -p "$RUNNER_TEMP/zotero-cache" "$RUNNER_TEMP/zotero"
-          archive="$RUNNER_TEMP/zotero-cache/Zotero-${ZOTERO_VERSION}_linux-x86_64.${ZOTERO_EXT}"
+          archive="$RUNNER_TEMP/zotero-cache/Zotero-${ZOTERO_VERSION}.tar"
           if [ ! -f "$archive" ]; then
-            curl -fsSL "https://download.zotero.org/client/release/${ZOTERO_VERSION}/Zotero-${ZOTERO_VERSION}_linux-x86_64.${ZOTERO_EXT}" -o "$archive"
+            curl -fsSL "$ZOTERO_URL" -o "$archive"
           fi
           tar -xf "$archive" --strip-components=1 -C "$RUNNER_TEMP/zotero"
           test -x "$RUNNER_TEMP/zotero/zotero"

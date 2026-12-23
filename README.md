@@ -46,7 +46,7 @@ The default local AnkiConnect endpoint is `http://127.0.0.1:8765`. Your chosen f
 
 ## Compatibility
 
-The [manifest](addon/manifest.json) targets Zotero 7–11. The [Linux test matrix](.github/workflows/verify.yml) covers **7.0.32, 8.0.4, 9.0.6, 10.0.11 and 11.0** with synthetic reader documents. Zotero 11 also has a lookup test in a second main window. Windows testing is still pending.
+The [manifest](addon/manifest.json) targets Zotero 7–11. The [Linux test matrix](scripts/zotero-matrix.mjs) covers **7.0.32, 8.0.4, 9.0.6, 10.0.11 and 11.0** with synthetic reader documents. Zotero 11 also has a lookup test in a second main window. Windows testing is still pending.
 
 ## Limitations and troubleshooting
 
