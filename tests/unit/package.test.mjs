@@ -80,7 +80,8 @@ test("rejects inconsistent manifest ID, placeholder release metadata, and tag mi
   manifest.applications.zotero.update_url = "https://example.invalid/updates.json";
   assert.throws(() => verifyAddon(read, true, hostSources), /update_url/);
 
-  manifest.applications.zotero.update_url = "https://example.org/updates.json";
+  const feed = manifest.version.includes("-beta.") ? "updates-beta.json" : "updates.json";
+  manifest.applications.zotero.update_url = "https://example.org/" + feed;
   assert.throws(() => verifyAddon(read, true, hostSources, "v9.9.9"), /Release tag/);
   verifyAddon(read, true, hostSources, "v" + manifest.version);
 });

@@ -8,7 +8,9 @@ import {zipSync, strToU8} from "fflate";
 import {releaseMetadata, releaseVersion, updateManifest, publishRelease} from "../../scripts/release.mjs";
 
 const id = "yomitan@ilyankin.github.io";
+// The fixture is a stable release, also while the source manifest holds a beta.
 const manifest = {...JSON.parse(readFileSync("addon/manifest.json", "utf8")), version: "0.9.0"};
+manifest.applications.zotero.update_url = manifest.applications.zotero.update_url.replace("-beta.json", ".json");
 const archive = (value = manifest) => Buffer.from(zipSync({"manifest.json": strToU8(JSON.stringify(value))}));
 const bytes = archive();
 const metadata = releaseMetadata("v0.9.0", bytes, manifest);

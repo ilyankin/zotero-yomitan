@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.9.0
+## 0.10.0-beta.1
 
-Public pre-release for Zotero 7–11.
+First beta release for Zotero 7–11.
 
 ### Added
 
