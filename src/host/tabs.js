@@ -93,7 +93,11 @@ export function openOrSelectPluginTab({
       const frame = /** @type {XULIFrameElement | null} */ (existingWin.document.getElementById(iframeId));
       if (frame?.contentWindow) {
         try {
-          frame.contentWindow.location.hash = hash;
+          if (frame.contentWindow.location.hash === hash) {
+            frame.contentWindow.__yomitanSettings?.openModalForHash?.(hash);
+          } else {
+            frame.contentWindow.location.hash = hash;
+          }
         } catch {}
       }
     }

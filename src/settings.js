@@ -162,6 +162,15 @@ async function init() {
     }
   });
 
+  /** @param {string} hash */
+  const openModalForHash = (hash) => {
+    if (hash === "#dictionaries") {
+      modalController.getModal("dictionaries")?.setVisible(true);
+    }
+  };
+  window.addEventListener("hashchange", () => openModalForHash(window.location.hash));
+  openModalForHash(window.location.hash);
+
   window.__yomitanSaveBlob = (blob, fileName) => host.saveBlobToFile(window, blob, fileName);
 
   window.__yomitanSettings = {
@@ -171,6 +180,7 @@ async function init() {
     dictionaryImportController,
     ankiTemplatesController,
     modalController,
+    openModalForHash,
   };
   document.documentElement.dataset.loaded = "true";
 }

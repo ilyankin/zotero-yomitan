@@ -86,8 +86,17 @@ declare global {
     __yomitanPopupPreviewTabId?: number;
     __yomitanPopupPreviewReady?: Promise<void>;
     __yomitanOpenMedia?: (blobUrl: string, mediaType?: string) => void;
-    __yomitanSettings?: Record<string, unknown>;
+    __yomitanSettings?: {
+      openModalForHash?: (hash: string) => void;
+      [key: string]: unknown;
+    };
     __yomitanSettingsReady?: Promise<void>;
+    __yomitanActionPopup?: {
+      refresh(): Promise<void>;
+      getSize(): {width: number; height: number};
+      [key: string]: unknown;
+    };
+    __yomitanActionPopupReady?: Promise<void>;
     __yomitanDiagnostics?: {
       refresh(): Promise<import("./runtime.js").DiagnosticsReport>;
       getLastReport(): import("./runtime.js").DiagnosticsReport | null;
