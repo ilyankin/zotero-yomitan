@@ -36,7 +36,7 @@ jobs:
       - id: zotero
         env:
           LATEST: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '--latest' || '' }}
-        run: node scripts/zotero-matrix.mjs $LATEST
+        run: node scripts/zotero-matrix.mjs "$LATEST"
       - run: npm run check
       - run: npm run verify:reproducible
       - run: npm run test:mutation
