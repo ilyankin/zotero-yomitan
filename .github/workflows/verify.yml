@@ -1,10 +1,13 @@
 name: Verify Zotero port
+# Changes to documentation alone run nothing. Path filters do not apply to tag pushes, so releases still run.
 on:
   push:
     # Other branches are checked through their pull request, so that each change runs once.
     branches: [main]
     tags: ["v*"]
+    paths-ignore: ["**.md", "docs/**"]
   pull_request:
+    paths-ignore: ["**.md", "docs/**"]
   schedule:
     - cron: "0 6 * * 1"
   workflow_dispatch:
