@@ -31,9 +31,11 @@
     "ext/css/material.css",
     "ext/css/settings.css",
     "ext/data/schemas/options-schema.json",
+    "ext/info.html",
     "ext/legal.html",
     "ext/popup-preview.html",
     "ext/popup.html",
+    "ext/search.html",
     "ext/settings.html",
     "ext/template-renderer.html",
     "ext/templates-modals.html"

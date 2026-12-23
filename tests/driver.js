@@ -2161,7 +2161,95 @@ async function exercise() {
     "test",
   );
 
-  actionDoc.querySelector(".action-open-settings").click();
+  actionDoc.querySelector(".action-open-search").click();
+  const searchFrame = await waitFor(
+    () => {
+      const f = mainWin.document.getElementById("yomitan-search-iframe");
+      const d = f?.contentDocument;
+      return d?.documentElement?.dataset?.loaded === "true" ? f : null;
+    },
+    12000,
+    50,
+    "search tab loaded from action popup",
+  );
+  const searchDoc = searchFrame.contentDocument;
+  const searchBox = searchDoc.getElementById("search-textbox");
+  searchBox.value = "打ち込む";
+  searchBox.dispatchEvent(new searchFrame.contentWindow.Event("input", {bubbles: true}));
+  searchDoc.getElementById("search-button").click();
+  const searchEntryCount = await waitFor(
+    () => {
+      const count = searchDoc.querySelectorAll("#dictionary-entries .entry").length;
+      return count > 0 ? count : null;
+    },
+    10000,
+    50,
+    "search results rendered in search tab",
+  );
+  const searchTabCheck = {
+    loaded: searchDoc.documentElement.dataset.loaded || null,
+    error: searchDoc.documentElement.dataset.error || null,
+    entryCount: searchEntryCount,
+  };
+
+  toolbarBtn.click();
+  const actionFrameForInfo = await waitFor(
+    () => {
+      const panel = mainWin.document.getElementById("yomitan-action-popup-panel");
+      const frame = panel?.querySelector("iframe");
+      return panel?.state === "open" && frame?.contentDocument?.body?.dataset.loaded === "true" ? frame : null;
+    },
+    10000,
+    50,
+    "action popup reopened for info",
+  );
+  actionFrameForInfo.contentDocument.querySelector(".action-open-info").click();
+  const infoFrame = await waitFor(
+    () => {
+      const f = mainWin.document.getElementById("yomitan-info-iframe");
+      const data = f?.contentDocument?.documentElement?.dataset;
+      return data?.loaded === "true" || data?.error ? f : null;
+    },
+    12000,
+    50,
+    "info tab loaded from action popup",
+  );
+  const infoDoc = infoFrame.contentDocument;
+  const infoTabCheck = {
+    loaded: infoDoc.documentElement.dataset.loaded || null,
+    error: infoDoc.documentElement.dataset.error || null,
+    version: infoDoc.querySelector("#version")?.textContent || "",
+  };
+
+  const toolsMenu = mainWin.document.getElementById("menu_ToolsPopup");
+  // The submenu cannot be opened reliably on macOS, so fire its lifecycle events directly.
+  const searchMenuVisible = (enabled) => {
+    Zotero.Prefs.set("extensions.yomitan.showSearchMenu", enabled, true);
+    const fire = (popup, type) => popup.dispatchEvent(new mainWin.Event(type));
+    const find = (id) => toolsMenu.querySelector(`[data-l10n-id="${id}"]`);
+    fire(toolsMenu, "popupshowing");
+    const subPopup = find("yomitan-menu-root").querySelector("menupopup");
+    fire(subPopup, "popupshowing");
+    const item = find("yomitan-menu-search");
+    const state = {search: Boolean(item) && !item.hidden, info: Boolean(find("yomitan-menu-info"))};
+    fire(subPopup, "popuphidden");
+    fire(toolsMenu, "popuphidden");
+    return state;
+  };
+  const searchMenuCheck = {disabled: searchMenuVisible(false), enabled: searchMenuVisible(true)};
+
+  toolbarBtn.click();
+  const actionFrameForSettings = await waitFor(
+    () => {
+      const panel = mainWin.document.getElementById("yomitan-action-popup-panel");
+      const frame = panel?.querySelector("iframe");
+      return panel?.state === "open" && frame?.contentDocument?.body?.dataset.loaded === "true" ? frame : null;
+    },
+    10000,
+    50,
+    "action popup reopened for settings",
+  );
+  actionFrameForSettings.contentDocument.querySelector(".action-open-settings").click();
   await waitFor(
     () => mainWin.document.getElementById("yomitan-action-popup-panel")?.state === "closed",
     5000,
@@ -2182,6 +2270,9 @@ async function exercise() {
     actionPopupToggledEnable,
     actionPopupSwitchedProfile,
     actionPopupOpenedSettings,
+    searchTabCheck,
+    infoTabCheck,
+    searchMenuCheck,
     version: Zotero.version,
     pid: Services.appinfo.processID,
     settingsLoaded: true,

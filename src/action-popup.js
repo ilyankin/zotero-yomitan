@@ -179,9 +179,16 @@ async function init() {
     });
   }
 
+  for (const btn of document.querySelectorAll(".action-open-search")) {
+    btn.addEventListener("click", () => {
+      host.openSearch?.();
+      host.hideActionPopup?.(window);
+    });
+  }
+
   for (const btn of document.querySelectorAll(".action-open-info")) {
     btn.addEventListener("click", () => {
-      host.openDiagnostics();
+      host.openInfo?.();
       host.hideActionPopup?.(window);
     });
   }

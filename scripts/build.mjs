@@ -72,6 +72,8 @@ try {
       "src/popup.js",
       "src/action-popup.js",
       "src/popup-preview.js",
+      "src/search.js",
+      "src/info.js",
       "src/settings.js",
       "src/diagnostics.js",
       "src/template-renderer.js",

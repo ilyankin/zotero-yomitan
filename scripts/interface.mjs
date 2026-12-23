@@ -412,6 +412,8 @@ export async function verifyAccessibility(files) {
     "popup",
     "action-popup",
     "popup-preview",
+    "search",
+    "info",
     "background",
     "diagnostics",
     "template-renderer",

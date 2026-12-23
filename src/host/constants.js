@@ -6,6 +6,8 @@ export const MENU_TOOLS_SEP_ID = "yomitan-tools-separator";
 export const MENU_ROOT_ID = "yomitan-tools-menu";
 export const MENU_SETTINGS_ID = "yomitan-settings-menu";
 export const MENU_LOOKUP_ID = "yomitan-lookup-menu";
+export const MENU_SEARCH_ID = "yomitan-search-menu";
+export const MENU_INFO_ID = "yomitan-info-menu";
 export const MENU_HELP_SEP_ID = "yomitan-help-separator";
 export const MENU_DIAGNOSTICS_ID = "yomitan-diagnostics-menu";
 export const BG_FRAME_ID = "yomitan-background-frame";
@@ -14,12 +16,15 @@ export const ACTION_POPUP_PANEL_ID = "yomitan-action-popup-panel";
 export const SETTINGS_TAB_ID = "yomitan-settings-tab";
 export const LEGAL_TAB_ID = "yomitan-legal-tab";
 export const DIAGNOSTICS_TAB_ID = "yomitan-diagnostics-tab";
+export const SEARCH_TAB_ID = "yomitan-search-tab";
+export const INFO_TAB_ID = "yomitan-info-tab";
 
 export const UI_PREFS = /** @type {const} */ ({
   showToolbarButton: "extensions.yomitan.showToolbarButton",
   showSelectionButton: "extensions.yomitan.showSelectionButton",
   showContextMenu: "extensions.yomitan.showContextMenu",
   showLookupHints: "extensions.yomitan.showLookupHints",
+  showSearchMenu: "extensions.yomitan.showSearchMenu",
 });
 
 /** @type {Record<string, string>} */
@@ -27,6 +32,8 @@ export const L10N_FALLBACKS = {
   "yomitan-menu-root": "Yomitan",
   "yomitan-menu-settings": "Settings & Dictionaries…",
   "yomitan-menu-lookup": "Look Up Selected Text",
+  "yomitan-menu-search": "Search…",
+  "yomitan-menu-info": "Info…",
   "yomitan-menu-tools-diagnostics": "Diagnostics…",
   "yomitan-menu-diagnostics": "Yomitan — Diagnostics…",
   "yomitan-reader-lookup": "Look up in Yomitan",
@@ -36,6 +43,8 @@ export const L10N_FALLBACKS = {
   "yomitan-tab-settings": "Yomitan — Settings",
   "yomitan-tab-legal": "Yomitan — Legal & Licenses",
   "yomitan-tab-diagnostics": "Yomitan — Diagnostics",
+  "yomitan-tab-search": "Yomitan — Search",
+  "yomitan-tab-info": "Yomitan — Info",
   "yomitan-toast-title": "Yomitan",
   "yomitan-toast-no-selection": "Select text in a reader to look it up in Yomitan.",
   "yomitan-diag-title": "Yomitan for Zotero — Diagnostics",

@@ -287,6 +287,56 @@ index 38e3e15f81642a48b5d60615e08707ad0e068120..021b4771a3334c3b3da1a8bbee77261b
                                          "default": "site"
                                      },
                                      "customPopupCss": {
+diff --git a/ext/info.html b/ext/info.html
+index 8b5bde2441f37755296148fe2bae4994176e3812..10a57e3118a09a61919aae7a5a478048a68abcce 100644
+--- a/ext/info.html
++++ b/ext/info.html
+@@ -4,16 +4,17 @@
+     <meta charset="UTF-8">
+     <meta name="viewport" content="width=device-width,initial-scale=1">
+     <title>Yomitan Info</title>
+-    <link rel="icon" type="image/png" href="/images/icon16.png" sizes="16x16">
+-    <link rel="icon" type="image/png" href="/images/icon19.png" sizes="19x19">
+-    <link rel="icon" type="image/png" href="/images/icon32.png" sizes="32x32">
+-    <link rel="icon" type="image/png" href="/images/icon38.png" sizes="38x38">
+-    <link rel="icon" type="image/png" href="/images/icon48.png" sizes="48x48">
+-    <link rel="icon" type="image/png" href="/images/icon64.png" sizes="64x64">
+-    <link rel="icon" type="image/png" href="/images/icon128.png" sizes="128x128">
+-    <link rel="stylesheet" type="text/css" href="/css/material.css">
+-    <link rel="stylesheet" type="text/css" href="/css/settings.css">
+-    <script src="/js/pages/info-main.js" type="module"></script>
++    <link rel="icon" type="image/png" href="images/icon16.png" sizes="16x16">
++    <link rel="icon" type="image/png" href="images/icon19.png" sizes="19x19">
++    <link rel="icon" type="image/png" href="images/icon32.png" sizes="32x32">
++    <link rel="icon" type="image/png" href="images/icon38.png" sizes="38x38">
++    <link rel="icon" type="image/png" href="images/icon48.png" sizes="48x48">
++    <link rel="icon" type="image/png" href="images/icon64.png" sizes="64x64">
++    <link rel="icon" type="image/png" href="images/icon128.png" sizes="128x128">
++    <link rel="stylesheet" type="text/css" href="css/material.css">
++    <link rel="stylesheet" type="text/css" href="css/settings.css">
++    <link rel="stylesheet" type="text/css" href="themes-zotero.css">
++    <script src="info.js" defer></script>
+ </head>
+ <body hidden>
+ 
+@@ -28,7 +29,7 @@
+ 
+     <h2>Need help?</h2>
+     <div class="settings-group">
+-        <a href="/quick-start-guide.html" rel="noopener" class="settings-item settings-item-button"><div class="settings-item-inner">
++        <a href="https://yomitan.wiki/getting-started/" rel="noopener noreferrer" class="settings-item settings-item-button"><div class="settings-item-inner">
+             <div class="settings-item-left">
+                 <div class="settings-item-label">Check out the Quick Start Guide</div>
+             </div>
+@@ -71,7 +72,7 @@
+                 <li>Source code: <a href="https://github.com/yomidevs/yomitan" rel="noreferrer noopener">GitHub</a></li>
+                 <li>Release notes: <a href="https://github.com/yomidevs/yomitan/releases" rel="noreferrer noopener" data-href-format="https://github.com/yomidevs/yomitan/releases/tag/{version}" id="release-notes-this-version-link">This version</a> | <a href="https://github.com/yomidevs/yomitan/releases" rel="noreferrer noopener">All versions</a></li>
+                 <li>Bugs? Report them here: <a href="https://github.com/yomidevs/yomitan/issues/new/choose" rel="noreferrer noopener">GitHub Issues</a></li>
+-                <li>More extension information: <a href="https://yomitan.wiki/privacy/">Permissions</a> | <a href="/legal.html">Licenses</a> | <a href="/issues.html">Issues</a></li>
++                <li>More extension information: <a href="https://yomitan.wiki/privacy/">Permissions</a> | <a href="legal.html">Licenses</a> | <a href="https://github.com/yomidevs/yomitan/issues">Issues</a></li>
+                 <li>Enjoying Yomitan? Help us by leaving a review on the Firefox/Chrome/Edge store! <a href="https://addons.mozilla.org/en-US/firefox/addon/yomitan/">Firefox</a> | <a href="https://chromewebstore.google.com/detail/yomitan/likgccmbimhjbgkjambclfkhldnlhbnn">Chrome</a> | <a href="https://microsoftedge.microsoft.com/addons/detail/yomitan/idelnfbbmikgfiejhgmddlbkfgiifnnn">Edge</a></li>
+             </ul>
+         </div></div></div></div>
 diff --git a/ext/js/app/popup.js b/ext/js/app/popup.js
 index 7aa6d1c6c1c9191907654a6de52bf3fb311adca1..49a162a88bcd8991648a1cb23053340bac4c4187 100644
 --- a/ext/js/app/popup.js
@@ -1232,6 +1282,55 @@ index 592797dc466c9d1beaaba2ceb267693a4b6a0768..37fb5404722957df702bc7c52f5c1395
  </head>
  <body>
  
+diff --git a/ext/search.html b/ext/search.html
+index ec59cdc22e59c3d36c9aa02ebfe7a5736a061447..c60b7ee8f2821790f2fc0556d6458d44334e0b2d 100644
+--- a/ext/search.html
++++ b/ext/search.html
+@@ -4,20 +4,21 @@
+     <meta charset="UTF-8">
+     <meta name="viewport" content="width=device-width,initial-scale=1">
+     <title>Yomitan Search</title>
+-    <link rel="icon" type="image/png" href="/images/icon16.png" sizes="16x16">
+-    <link rel="icon" type="image/png" href="/images/icon19.png" sizes="19x19">
+-    <link rel="icon" type="image/png" href="/images/icon32.png" sizes="32x32">
+-    <link rel="icon" type="image/png" href="/images/icon38.png" sizes="38x38">
+-    <link rel="icon" type="image/png" href="/images/icon48.png" sizes="48x48">
+-    <link rel="icon" type="image/png" href="/images/icon64.png" sizes="64x64">
+-    <link rel="icon" type="image/png" href="/images/icon128.png" sizes="128x128">
+-    <link rel="stylesheet" type="text/css" href="/css/material.css">
+-    <link rel="stylesheet" type="text/css" href="/css/display.css">
+-    <link rel="stylesheet" type="text/css" href="/css/display-pronunciation.css">
+-    <link rel="stylesheet" type="text/css" href="/css/structured-content.css">
+-    <link rel="stylesheet" type="text/css" href="/css/search.css">
+-    <link rel="stylesheet" type="text/css" href="/css/search-settings.css">
+-    <script src="/js/display/search-main.js" type="module"></script>
++    <link rel="icon" type="image/png" href="images/icon16.png" sizes="16x16">
++    <link rel="icon" type="image/png" href="images/icon19.png" sizes="19x19">
++    <link rel="icon" type="image/png" href="images/icon32.png" sizes="32x32">
++    <link rel="icon" type="image/png" href="images/icon38.png" sizes="38x38">
++    <link rel="icon" type="image/png" href="images/icon48.png" sizes="48x48">
++    <link rel="icon" type="image/png" href="images/icon64.png" sizes="64x64">
++    <link rel="icon" type="image/png" href="images/icon128.png" sizes="128x128">
++    <link rel="stylesheet" type="text/css" href="css/material.css">
++    <link rel="stylesheet" type="text/css" href="css/display.css">
++    <link rel="stylesheet" type="text/css" href="css/display-pronunciation.css">
++    <link rel="stylesheet" type="text/css" href="css/structured-content.css">
++    <link rel="stylesheet" type="text/css" href="css/search.css">
++    <link rel="stylesheet" type="text/css" href="css/search-settings.css">
++    <link rel="stylesheet" type="text/css" href="themes-zotero.css">
++    <script src="search.js" defer></script>
+ </head>
+ <body hidden>
+ 
+@@ -80,7 +81,7 @@
+                     <div id="no-dictionaries" hidden>
+                         <div class="entry">
+                             <p>No dictionaries have been installed or enabled yet.</p>
+-                            <p><a href="/settings.html#dictionaries" target="_blank">Go to Dictionaries settings.</a></p>
++                            <p><a href="settings.html#dictionaries">Go to Dictionaries settings.</a></p>
+                         </div>
+                     </div>
+                 </div>
 diff --git a/ext/settings.html b/ext/settings.html
 index d308b1ed17a603ad6ea23379f1127c467b952501..d008c4d98f0c1041812a969c43c75b3884db98d6 100644
 --- a/ext/settings.html

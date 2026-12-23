@@ -1,6 +1,6 @@
 {
   "entry": [
-    "src/{action-popup,background,bootstrap,diagnostics,popup,popup-preview,settings,dictionary-worker,reader-scanner,template-renderer}.js",
+    "src/{action-popup,background,bootstrap,diagnostics,info,popup,popup-preview,search,settings,dictionary-worker,reader-scanner,template-renderer}.js",
     "tests/driver.js",
     "addon/preferences.js",
     "tests/unit/*.test.mjs"

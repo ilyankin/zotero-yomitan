@@ -7,8 +7,10 @@ import {
   L10N_FALLBACKS,
   MENU_DIAGNOSTICS_ID,
   MENU_HELP_SEP_ID,
+  MENU_INFO_ID,
   MENU_LOOKUP_ID,
   MENU_ROOT_ID,
+  MENU_SEARCH_ID,
   MENU_SETTINGS_ID,
   MENU_TOOLS_SEP_ID,
   PLUGIN_ID,
@@ -287,7 +289,18 @@ function registerMenus() {
                 }
               },
             },
+            {
+              menuType: "menuitem",
+              l10nID: "yomitan-menu-search",
+              onShowing: (_event, context) => context.setVisible(host?.getUiPref("showSearchMenu") !== false),
+              onCommand: () => host?.openSearch?.(),
+            },
             {menuType: "separator"},
+            {
+              menuType: "menuitem",
+              l10nID: "yomitan-menu-info",
+              onCommand: () => host?.openInfo?.(),
+            },
             {
               menuType: "menuitem",
               l10nID: "yomitan-menu-tools-diagnostics",
@@ -466,7 +479,24 @@ export function onMainWindowLoad({window}) {
       });
       rootPopup.append(lookupItem);
 
+      const searchItem = doc.createXULElement("menuitem");
+      searchItem.id = MENU_SEARCH_ID;
+      searchItem.setAttribute("data-l10n-id", "yomitan-menu-search");
+      searchItem.setAttribute("label", host?.l10n("yomitan-menu-search") || L10N_FALLBACKS["yomitan-menu-search"]);
+      searchItem.addEventListener("command", () => host?.openSearch?.());
+      rootPopup.append(searchItem);
+      rootPopup.addEventListener("popupshowing", () => {
+        searchItem.hidden = host?.getUiPref("showSearchMenu") === false;
+      });
+
       rootPopup.append(doc.createXULElement("menuseparator"));
+
+      const infoItem = doc.createXULElement("menuitem");
+      infoItem.id = MENU_INFO_ID;
+      infoItem.setAttribute("data-l10n-id", "yomitan-menu-info");
+      infoItem.setAttribute("label", host?.l10n("yomitan-menu-info") || L10N_FALLBACKS["yomitan-menu-info"]);
+      infoItem.addEventListener("command", () => host?.openInfo?.());
+      rootPopup.append(infoItem);
 
       const toolsDiagItem = doc.createXULElement("menuitem");
       toolsDiagItem.setAttribute("data-l10n-id", "yomitan-menu-tools-diagnostics");

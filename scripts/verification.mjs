@@ -152,9 +152,17 @@ export function verifyResources(files) {
     }
     visit(parseHtml(bytes.toString()));
     if (
-      ["popup", "action-popup", "popup-preview", "settings", "background", "diagnostics", "template-renderer"].includes(
-        page,
-      )
+      [
+        "popup",
+        "action-popup",
+        "popup-preview",
+        "search",
+        "info",
+        "settings",
+        "background",
+        "diagnostics",
+        "template-renderer",
+      ].includes(page)
     ) {
       assert.deepEqual(scripts, [page + ".js"], file + ": expected a single " + page + ".js");
     }

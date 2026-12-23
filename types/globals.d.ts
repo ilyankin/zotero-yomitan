@@ -86,6 +86,10 @@ declare global {
     __yomitanPopupPreview?: unknown;
     __yomitanPopupPreviewTabId?: number;
     __yomitanPopupPreviewReady?: Promise<void>;
+    __yomitanSearch?: unknown;
+    __yomitanSearchReady?: Promise<void>;
+    __yomitanInfo?: unknown;
+    __yomitanInfoReady?: Promise<void>;
     __yomitanOpenMedia?: (blobUrl: string, mediaType?: string) => void;
     __yomitanSettings?: {
       openModalForHash?: (hash: string) => void;

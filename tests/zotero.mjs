@@ -748,6 +748,17 @@ try {
     assert.equal(first.actionPopupToggledEnable, true, "Expected action popup toggle to change general.enable");
     assert.equal(first.actionPopupSwitchedProfile, true, "Expected action popup to switch active profile");
     assert.equal(first.actionPopupOpenedSettings, true, "Expected action popup settings button to open Settings");
+    assert.equal(first.searchTabCheck?.loaded, "true", "Expected search tab to load");
+    assert.equal(first.searchTabCheck?.error, null, "Expected zero errors in search tab");
+    assert.ok((first.searchTabCheck?.entryCount ?? 0) > 0, "Expected search tab to render dictionary entries");
+    assert.equal(first.infoTabCheck?.loaded, "true", "Expected info tab to load");
+    assert.equal(first.infoTabCheck?.error, null, "Expected zero errors in info tab");
+    assert.ok(first.infoTabCheck?.version, "Expected info tab to show the version");
+    assert.deepEqual(
+      first.searchMenuCheck,
+      {disabled: {search: false, info: true}, enabled: {search: true, info: true}},
+      "Expected the Search menu item to follow its setting while Info stays",
+    );
     assert.equal(first.popupPreviewCheck?.loaded, "true", "Expected popup preview frame to load");
     assert.equal(first.popupPreviewCheck?.error, null, "Expected zero errors in popup preview frame");
     assert.equal(first.popupPreviewCheck?.frameConnected, true, "Expected popup preview FrameClient to connect");

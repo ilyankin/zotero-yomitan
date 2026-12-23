@@ -420,6 +420,12 @@ export function installChromeShim(host, context) {
         if (url.includes("settings.html")) {
           const hashIndex = url.indexOf("#");
           host.openSettings(hashIndex >= 0 ? url.slice(hashIndex) : "");
+        } else if (url.includes("search.html")) {
+          const qIndex = url.indexOf("?");
+          const query = qIndex >= 0 ? new URLSearchParams(url.slice(qIndex)).get("query") || "" : "";
+          host.openSearch?.(query);
+        } else if (url.includes("info.html")) {
+          host.openInfo?.();
         } else if (/^https?:\/\//i.test(url)) {
           host.openExternalUrl(url);
         }

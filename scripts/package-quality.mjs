@@ -158,11 +158,13 @@ export function verifySize(files) {
   const limits = new Map(
     Object.entries({
       "background.js": 3100000,
-      "bootstrap.js": 165000,
+      "bootstrap.js": 170000,
       "settings.js": 3800000,
       "popup.js": 1100000,
       "action-popup.js": 200000,
       "popup-preview.js": 1500000,
+      "search.js": 1600000,
+      "info.js": 1900000,
       "diagnostics.js": 40000,
       "reader-scanner.js": 260000,
       "template-renderer.js": 1050000,
@@ -181,7 +183,7 @@ export function verifySize(files) {
       );
   }
   for (const name of limits.keys()) assert(files.get(name)?.length, "Missing bundle: " + name);
-  assert(total <= 38000000, `Uncompressed XPI exceeds 38 MB: ${total}`);
+  assert(total <= 40000000, `Uncompressed XPI exceeds 40 MB: ${total}`);
   console.log(`Verified bundle budgets (${total} bytes unpacked)`);
 }
 

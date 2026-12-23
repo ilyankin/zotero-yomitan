@@ -34,6 +34,7 @@ declare module "yomitan/js/comm/api.js" {
     connectToDatabaseWorker: () => void;
     getMedia(requests: Array<{path: string; dictionary: string}>): Promise<Array<MediaResult | null>>;
     getDictionaryInfo(): Promise<Array<Record<string, unknown>>>;
+    getAnkiConnectVersion(): Promise<number | null>;
     getEnvironmentInfo(): Promise<{browser: string; platform: {os: string; arch: string}}>;
     optionsGet(optionsContext: OptionsContext): Promise<YomitanProfileOptions>;
     optionsGetFull(): Promise<{
@@ -100,8 +101,9 @@ declare module "yomitan/js/templates/template-renderer-frame-api.js" {
 
 declare module "yomitan/js/dom/document-focus-controller.js" {
   export class DocumentFocusController {
-    constructor();
+    constructor(autofocusElementSelector?: string | null);
     prepare(): void;
+    focusElement(): void;
   }
 }
 
@@ -395,7 +397,7 @@ declare module "yomitan/js/pages/settings/backup-controller.js" {
   import type {SettingsController} from "yomitan/js/pages/settings/settings-controller.js";
 
   export class BackupController {
-    constructor(settingsController: SettingsController, modalController: ModalController);
+    constructor(settingsController: SettingsController, modalController: ModalController | null);
     prepare(): Promise<void>;
   }
 }
@@ -560,6 +562,37 @@ declare module "yomitan/js/pages/settings/popup-preview-frame.js" {
 
   export class PopupPreviewFrame {
     constructor(application: Application, popupFactory: PopupFactory, hotkeyHandler: HotkeyHandler);
+    prepare(): Promise<void>;
+  }
+}
+
+declare module "yomitan/js/display/search-persistent-state-controller.js" {
+  export class SearchPersistentStateController {
+    constructor();
+    prepare(): void;
+  }
+}
+
+declare module "yomitan/js/display/search-action-popup-controller.js" {
+  import type {SearchPersistentStateController} from "yomitan/js/display/search-persistent-state-controller.js";
+
+  export class SearchActionPopupController {
+    constructor(searchPersistentStateController: SearchPersistentStateController);
+    prepare(): void;
+  }
+}
+
+declare module "yomitan/js/display/search-display-controller.js" {
+  import type {Display} from "yomitan/js/display/display.js";
+  import type {DisplayAudio} from "yomitan/js/display/display-audio.js";
+  import type {SearchPersistentStateController} from "yomitan/js/display/search-persistent-state-controller.js";
+
+  export class SearchDisplayController {
+    constructor(
+      display: Display,
+      displayAudio: DisplayAudio,
+      searchPersistentStateController: SearchPersistentStateController,
+    );
     prepare(): Promise<void>;
   }
 }

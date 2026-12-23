@@ -26,9 +26,11 @@ import {
   CHROME_BASE,
   DIAGNOSTICS_TAB_ID,
   FTL_FILE,
+  INFO_TAB_ID,
   L10N_FALLBACKS,
   LEGAL_TAB_ID,
   PLUGIN_ID,
+  SEARCH_TAB_ID,
   SETTINGS_TAB_ID,
   UI_PREFS,
 } from "./constants.js";
@@ -523,6 +525,32 @@ export class YomitanHost {
     });
   }
 
+  /** @param {string} [query] */
+  openSearch(query = "") {
+    const url = query ? `${CHROME_BASE}search.html?query=${encodeURIComponent(query)}` : `${CHROME_BASE}search.html`;
+    openOrSelectPluginTab({
+      tabId: SEARCH_TAB_ID,
+      tabType: "yomitan-search",
+      iframeId: "yomitan-search-iframe",
+      title: this.l10n("yomitan-tab-search"),
+      url,
+      dialogName: "yomitan-search",
+      dialogFeatures: "chrome,resizable=yes,centerscreen,width=920,height=700",
+    });
+  }
+
+  openInfo() {
+    openOrSelectPluginTab({
+      tabId: INFO_TAB_ID,
+      tabType: "yomitan-info",
+      iframeId: "yomitan-info-iframe",
+      title: this.l10n("yomitan-tab-info"),
+      url: CHROME_BASE + "info.html",
+      dialogName: "yomitan-info",
+      dialogFeatures: "chrome,resizable=yes,centerscreen,width=860,height=680",
+    });
+  }
+
   /** @param {string} text */
   copyTextToClipboard(text) {
     try {
@@ -921,7 +949,7 @@ export class YomitanHost {
   }
 
   closePluginTabs() {
-    closePluginTabsInAllWindows([SETTINGS_TAB_ID, LEGAL_TAB_ID, DIAGNOSTICS_TAB_ID]);
+    closePluginTabsInAllWindows([SETTINGS_TAB_ID, LEGAL_TAB_ID, DIAGNOSTICS_TAB_ID, SEARCH_TAB_ID, INFO_TAB_ID]);
   }
 
   /** @param {string} url */
