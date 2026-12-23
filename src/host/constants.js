@@ -10,6 +10,7 @@ export const MENU_HELP_SEP_ID = "yomitan-help-separator";
 export const MENU_DIAGNOSTICS_ID = "yomitan-diagnostics-menu";
 export const BG_FRAME_ID = "yomitan-background-frame";
 export const POPUP_PANEL_ID = "yomitan-popup-panel";
+export const ACTION_POPUP_PANEL_ID = "yomitan-action-popup-panel";
 export const SETTINGS_TAB_ID = "yomitan-settings-tab";
 export const LEGAL_TAB_ID = "yomitan-legal-tab";
 export const DIAGNOSTICS_TAB_ID = "yomitan-diagnostics-tab";

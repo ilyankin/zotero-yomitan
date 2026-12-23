@@ -151,7 +151,11 @@ export function verifyResources(files) {
       if ("childNodes" in node) node.childNodes.forEach(visit);
     }
     visit(parseHtml(bytes.toString()));
-    if (["popup", "popup-preview", "settings", "background", "diagnostics", "template-renderer"].includes(page)) {
+    if (
+      ["popup", "action-popup", "popup-preview", "settings", "background", "diagnostics", "template-renderer"].includes(
+        page,
+      )
+    ) {
       assert.deepEqual(scripts, [page + ".js"], file + ": expected a single " + page + ".js");
     }
     if (["popup", "settings", "diagnostics"].includes(page)) {

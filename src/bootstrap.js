@@ -238,7 +238,9 @@ function createToolbarButton(doc) {
   btn.style.cssText =
     "display: inline-flex; align-items: center; justify-content: center; width: 28px; min-width: 28px; padding: 0; cursor: pointer; flex-shrink: 0;";
   btn.append(createYomitanIconElement(doc));
-  btn.addEventListener("click", () => host?.openSettings());
+  btn.addEventListener("click", () => {
+    void host?.toggleActionPopup?.(btn);
+  });
   return btn;
 }
 

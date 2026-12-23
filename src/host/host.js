@@ -14,6 +14,7 @@ import {
   getReaderHostWindow,
   getReaderRootWindow,
 } from "../reader/reader-adapter.js";
+import {ActionPopupManager} from "./action-popup.js";
 import {
   extractImageDataUrlFromTransferable,
   extractTextFromTransferable,
@@ -121,6 +122,10 @@ export class YomitanHost {
       onActiveWindow: (win) => {
         this._lastActiveWindow = win;
       },
+    });
+
+    this._actionPopupManager = new ActionPopupManager({
+      getEffectiveTheme: (win) => this.getEffectiveTheme(win),
     });
 
     this._readerBridge = new ReaderBridge(this);
@@ -375,6 +380,7 @@ export class YomitanHost {
   /** @param {Window} win */
   onHostWindowUnload(win) {
     this._popupManager.removePopupForWindow(win);
+    this._actionPopupManager.removeForWindow(win);
     if (this._lastActiveWindow === win) {
       this._lastActiveWindow = null;
     }
@@ -447,6 +453,22 @@ export class YomitanHost {
 
   hideAllPopups() {
     this._popupManager.hideAllPopups();
+    this._actionPopupManager.hideAll();
+  }
+
+  /** @param {Element | null | undefined} anchorEl */
+  toggleActionPopup(anchorEl) {
+    return this._actionPopupManager.toggle(anchorEl);
+  }
+
+  /** @param {Window | null | undefined} frameWin */
+  hideActionPopup(frameWin) {
+    this._actionPopupManager.hideByFrame(frameWin);
+  }
+
+  /** @param {Window | null | undefined} hostWindow */
+  hideActionPopupForWindow(hostWindow) {
+    this._actionPopupManager.hideForWindow(hostWindow);
   }
 
   /** @param {Window | null | undefined} frameWin */
@@ -1274,6 +1296,7 @@ export class YomitanHost {
     this._readerBridge.cleanupAll();
     this.closeDatabase();
     this._popupManager.cleanupAll();
+    this._actionPopupManager.cleanupAll();
     for (const win of Zotero.getMainWindows?.() || []) {
       win.document.getElementById(BG_FRAME_ID)?.remove();
     }

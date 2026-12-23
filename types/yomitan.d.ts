@@ -34,7 +34,15 @@ declare module "yomitan/js/comm/api.js" {
     connectToDatabaseWorker: () => void;
     getMedia(requests: Array<{path: string; dictionary: string}>): Promise<Array<MediaResult | null>>;
     getDictionaryInfo(): Promise<Array<Record<string, unknown>>>;
+    getEnvironmentInfo(): Promise<{browser: string; platform: {os: string; arch: string}}>;
     optionsGet(optionsContext: OptionsContext): Promise<YomitanProfileOptions>;
+    optionsGetFull(): Promise<{
+      profiles: Array<{name: string; options: YomitanProfileOptions; conditionGroups: unknown[]}>;
+      profileCurrent: number;
+      version?: number;
+    }>;
+    commandExec(command: string, params?: Record<string, unknown>): Promise<unknown>;
+    modifySettings(modifications: Array<Record<string, unknown>>, source: string): Promise<unknown[]>;
     termsFind(
       text: string,
       details: Record<string, unknown>,
@@ -277,6 +285,37 @@ declare module "yomitan/js/pages/settings/modal-controller.js" {
   export class ModalController {
     constructor(templates: string[]);
     prepare(): Promise<void>;
+    getModal(name: string): {setVisible(visible: boolean): void; isVisible(): boolean} | null;
+  }
+}
+
+declare module "yomitan/js/app/theme-controller.js" {
+  export class ThemeController {
+    theme: string;
+    siteOverride: boolean;
+    constructor(element: HTMLElement);
+    prepare(): void;
+    updateTheme(): void;
+  }
+}
+
+declare module "yomitan/js/input/hotkey-util.js" {
+  export class HotkeyUtil {
+    os: string;
+    constructor();
+    getModifierDisplayValue(value: string): string;
+  }
+}
+
+declare module "yomitan/js/input/hotkey-help-controller.js" {
+  import type {API} from "yomitan/js/comm/api.js";
+  import type {YomitanProfileOptions} from "./runtime.js";
+
+  export class HotkeyHelpController {
+    constructor();
+    prepare(api: API): Promise<void>;
+    setOptions(options: YomitanProfileOptions): void;
+    setupNode(node: HTMLElement): void;
   }
 }
 
