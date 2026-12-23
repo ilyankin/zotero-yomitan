@@ -2023,6 +2023,51 @@ async function exercise() {
   settingsFrameForDicts.contentWindow.__yomitanSettings?.modalController
     ?.getModal?.("dictionaries")
     ?.setVisible?.(false);
+
+  // Inspect popup preview frame inside settings.
+  const previewFrame = settingsFrameForDicts.contentDocument.getElementById("popup-preview-frame");
+  await waitFor(
+    () => {
+      const d = previewFrame?.contentDocument;
+      return d?.documentElement?.dataset?.loaded === "true" || d?.documentElement?.dataset?.error ? true : false;
+    },
+    8000,
+    50,
+    "popup preview frame loaded or errored",
+  ).catch(() => {});
+  const previewDoc = previewFrame?.contentDocument;
+  const previewInstance = previewFrame?.contentWindow?.__yomitanPopupPreview;
+  await waitFor(
+    () => previewInstance?._frontend?.popup?.isVisibleSync?.() === true,
+    8000,
+    50,
+    "popup preview popup visible",
+  ).catch(() => {});
+  const previewPopup = previewInstance?._frontend?.popup;
+  const previewPopupFrame = previewPopup?._frame;
+  const previewContainer = previewPopup?._container;
+  let lastShowError = null;
+  try {
+    await previewInstance?._frontend?._lastShowPromise;
+  } catch (e) {
+    lastShowError = String(e) + (e?.stack ? "\n" + e.stack : "");
+  }
+  const popupPreviewCheck = {
+    frameSrc: previewFrame?.getAttribute("src") || null,
+    href: previewFrame?.contentWindow?.location?.href || null,
+    loaded: previewDoc?.documentElement?.dataset?.loaded || null,
+    error: previewDoc?.documentElement?.dataset?.error || null,
+    exampleText: previewDoc?.getElementById("example-text")?.textContent || null,
+    placeholderVisible: Boolean(
+      previewDoc?.querySelector(".placeholder-info")?.classList?.contains("placeholder-info-visible"),
+    ),
+    popupVisible: Boolean(previewPopup?.isVisibleSync?.()),
+    frameConnected: previewPopup?._frameConnected ?? null,
+    lastShowError,
+    containerRect: previewContainer ? previewContainer.getBoundingClientRect().toJSON() : null,
+    innerFrameRect: previewPopupFrame ? previewPopupFrame.getBoundingClientRect().toJSON() : null,
+    innerEntryCount: previewPopupFrame?.contentDocument?.querySelectorAll(".entry")?.length ?? 0,
+  };
   try {
     if (!prefWin.closed) prefWin.close();
   } catch {}
@@ -2191,6 +2236,7 @@ async function exercise() {
     diagnosticsLoaded,
     screenshotCaptured,
     contextMenuEnabledDefault,
+    popupPreviewCheck,
     ...epubRes,
     ...pdfRes,
     ...verticalEpubRes,

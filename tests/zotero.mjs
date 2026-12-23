@@ -748,6 +748,19 @@ try {
     assert.equal(first.actionPopupToggledEnable, true, "Expected action popup toggle to change general.enable");
     assert.equal(first.actionPopupSwitchedProfile, true, "Expected action popup to switch active profile");
     assert.equal(first.actionPopupOpenedSettings, true, "Expected action popup settings button to open Settings");
+    assert.equal(first.popupPreviewCheck?.loaded, "true", "Expected popup preview frame to load");
+    assert.equal(first.popupPreviewCheck?.error, null, "Expected zero errors in popup preview frame");
+    assert.equal(first.popupPreviewCheck?.frameConnected, true, "Expected popup preview FrameClient to connect");
+    assert.equal(first.popupPreviewCheck?.popupVisible, true, "Expected popup preview popup to be visible");
+    assert.ok(
+      (first.popupPreviewCheck?.innerEntryCount ?? 0) > 0,
+      "Expected popup preview to render dictionary entries",
+    );
+    assert.ok(
+      (first.popupPreviewCheck?.innerFrameRect?.width ?? 0) > 0 &&
+        (first.popupPreviewCheck?.innerFrameRect?.height ?? 0) > 0,
+      "Expected popup preview frame to have non-zero dimensions",
+    );
     assert.equal(first.shimManifestVersion, manifest.version);
     assert.ok(first.shimPlatformInfo && first.shimPlatformInfo.os && first.shimPlatformInfo.arch);
     assert.ok(typeof first.shimUiLocale === "string" && first.shimUiLocale.length > 0);
