@@ -75,6 +75,18 @@ export async function applyReviewedPatch(dir, revision, patch, expected) {
 }
 
 /**
+ * @param {string[]} changed paths that differ upstream
+ * @param {string[]} shipped paths the build takes from the checkout
+ * @param {string[]} reviewed paths already covered by the patch and replacement checks
+ */
+export function changedShipped(changed, shipped, reviewed) {
+  const covered = new Set(reviewed);
+  // Changed dependency versions change the built libraries, which are not tracked in git.
+  const watched = new Set([...shipped, "package.json", "package-lock.json"]);
+  return changed.filter((file) => watched.has(file) && !covered.has(file));
+}
+
+/**
  * @param {string} dir
  * @param {Record<string,string[]>} expected
  * @param {Set<string>} loaded

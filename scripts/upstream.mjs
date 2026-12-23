@@ -2,13 +2,17 @@ import {execFileSync} from "node:child_process";
 import {existsSync} from "node:fs";
 import {mkdir, readFile, writeFile} from "node:fs/promises";
 import {join, resolve} from "node:path";
-import {applyReviewedPatch, assertClean} from "./patches.mjs";
+import {applyReviewedPatch, assertClean, changedShipped} from "./patches.mjs";
 import config from "./yomitan.json" with {type: "json"};
 
 export const vendor = resolve(".build/yomitan");
 export const upstream = "https://github.com/yomidevs/yomitan";
 export const {revision, bundles, assets, copies, replacements, scripts} = config;
 const targets = [...Object.keys(bundles), ...assets];
+/** Everything compareLatest() leaves to the patch and replacement checks. */
+const reviewed = [...targets, ...Object.keys(replacements)];
+// Lets compareLatest() report upstream changes in files that ship without any patch.
+const inputsFile = resolve(".build/yomitan-inputs.json");
 
 /** @param {...string} args */
 function git(...args) {
@@ -57,18 +61,37 @@ export async function reviewedFiles(ref = revision) {
   return files;
 }
 
-export async function compareLatest() {
-  const latest = git("ls-remote", "--exit-code", upstream + ".git", "HEAD").split("\t")[0];
+/** @param {string[]} shipped upstream paths that the build took from the checkout */
+export async function recordInputs(shipped) {
+  await writeFile(inputsFile, JSON.stringify({revision, files: [...shipped].sort()}, null, 2) + "\n");
+}
+
+/** @param {string} candidate */
+async function reportUnreviewed(candidate) {
+  const inputs = existsSync(inputsFile) ? JSON.parse(await readFile(inputsFile, "utf8")) : null;
+  if (inputs?.revision !== revision) throw new Error("Run npm run build before comparing with upstream");
+  const changed = changedShipped(diff(candidate, "--name-only").split("\n"), inputs.files, reviewed);
+  if (changed.length)
+    console.log(`Changed upstream files that ship unpatched (${changed.length}):\n  ${changed.join("\n  ")}`);
+}
+
+/** @param {string} candidate @param {...string} args */
+function diff(candidate, ...args) {
+  return git("diff", "--no-ext-diff", "--no-textconv", ...args, revision, candidate);
+}
+
+export async function compareLatest(
+  latest = git("ls-remote", "--exit-code", upstream + ".git", "HEAD").split("\t")[0],
+) {
   if (!/^[a-f0-9]{40}$/.test(latest)) throw new Error("Invalid Yomitan HEAD");
   if (latest !== revision) git("fetch", "--no-tags", "--depth=1", upstream + ".git", latest);
   console.log(`Pinned  ${revision}\nLatest  ${latest}`);
-  /** @param {...string} args */
-  const diff = (...args) => git("diff", "--no-ext-diff", "--no-textconv", ...args, revision, latest, "--", ...targets);
-  await writeFile(".build/yomitan-targets.diff", diff("--full-index"));
-  const summary = diff("--stat");
+  await writeFile(".build/yomitan-targets.diff", diff(latest, "--full-index", "--", ...reviewed));
+  const summary = diff(latest, "--stat", "--", ...reviewed);
   if (summary) console.log(summary, "\nReview .build/yomitan-targets.diff");
   if (latest !== revision) {
     console.log(`${upstream}/compare/${revision}...${latest}`);
+    await reportUnreviewed(latest);
     await reviewedFiles(latest);
   }
 }

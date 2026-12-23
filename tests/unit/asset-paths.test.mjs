@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {rewriteAssetPaths} from "../../scripts/asset-paths.mjs";
+import {changedShipped} from "../../scripts/patches.mjs";
 
 const scripts = {"js/display/popup-main.js": "popup.js", "js/pages/generic-page-main.js": null};
 
@@ -37,4 +38,12 @@ test("new upstream references that no rule covers fail the build", () => {
     ["a.css", "url(/new-folder/a.svg)"],
   ])
     assert.throws(() => rewriteAssetPaths(file, contents, scripts), /unrewritten/);
+});
+
+test("upstream comparison lists shipped files that neither the patch nor a replacement covers", () => {
+  const changed = ["ext/js/a.js", "ext/js/patched.js", "ext/js/unused.js", "package-lock.json", ""];
+  assert.deepEqual(changedShipped(changed, ["ext/js/a.js", "ext/js/patched.js"], ["ext/js/patched.js"]), [
+    "ext/js/a.js",
+    "package-lock.json",
+  ]);
 });

@@ -25,13 +25,28 @@ jobs:
       - run: npm run check
       - run: npm run verify:reproducible
       - run: npm run test:mutation
-      - if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
-        run: npm run upstream:compare
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: zotero-yomitan-xpi
           path: dist/zotero-yomitan.xpi
           if-no-files-found: error
+
+  # A separate job, so that a failing check above cannot hide upstream changes, and the reverse.
+  upstream:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: npm run upstream:compare
 
   zotero-integration:
     needs: verify
