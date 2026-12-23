@@ -36,9 +36,26 @@ If upload stops with a draft, inspect its assets and tag before removing an inco
 
 ## Review the Yomitan patch
 
-The [registry](scripts/yomitan.json) pins the upstream commit and lists required bundles and assets. Each file in the [Git patch](patches/yomitan.patch) carries the full original and resulting blob IDs. Verification applies it to a temporary Git index. Keep `.build/yomitan` clean. If a local change blocks the build, move the checkout aside to preserve your edits and rerun `npm run verify:patches`.
+The [registry](scripts/yomitan.json) pins the upstream commit and lists required bundles and assets. The port changes upstream files in three ways:
 
-1. Run `npm run upstream:compare`. It prints the pinned and remote HEAD commits and writes the upstream changes to patched files in `.build/yomitan-targets.diff`. A changed target fails verification even when every hunk still applies. Changes elsewhere need separate review via the printed comparison link. This command leaves the pin unchanged and never executes the candidate revision.
+- **Build-time rewrite** ([asset-paths.mjs](scripts/asset-paths.mjs)): root-relative asset URLs and module script tags. The build fails on a reference that no rule covers.
+- **Replaced modules** (`replacements` in the registry): a file under `src/yomitan/` is bundled instead of the upstream module. Verification pins the blob of the original.
+- **Patch**: everything else.
+
+The patch holds these groups of changes. Add a new change to one of them, or describe a new group here.
+
+| Group                                                    | Upstream files under `ext/`                                                                                                                                                               |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Network requests go through Zotero HTTP                  | `request-builder.js`, `anki-connect.js`, `backend.js`, `dictionary-controller.js`, `dictionary-import-controller.js`                                                                      |
+| Clipboard, file export and media opening use Zotero APIs | `clipboard-reader.js`, `backup-controller.js`, `anki-deck-generator-controller.js`, `display-content-manager.js`                                                                          |
+| Zotero popup themes                                      | `options-schema.json`, `theme-controller.js`, `settings-display-controller.js`, `settings.html`                                                                                           |
+| Frames and messaging under `chrome://`                   | `popup.js`, `frame-client.js`, `popup-preview-controller.js`, `popup-preview-frame.js`                                                                                                    |
+| Workers, canvas media and Gecko compatibility            | `dictionary-database.js`, `dictionary-worker.js`, `structured-content-generator.js`, `display.js`, `css-style-applier.js`, `audio-system.js`, `anki-controller.js`, `modal-controller.js` |
+| Extra stylesheets and page links                         | `popup.html`, `search.html`, `info.html`, `legal.html`, `popup-preview.html`, `settings.html`                                                                                             |
+
+Each file in the [Git patch](patches/yomitan.patch) carries the full original and resulting blob IDs. Verification applies it to a temporary Git index. Keep `.build/yomitan` clean. If a local change blocks the build, move the checkout aside to preserve your edits and rerun `npm run verify:patches`.
+
+1. Run `npm run build`, then `npm run upstream:compare`. It prints the pinned and remote HEAD commits and writes the upstream changes to patched and replaced files in `.build/yomitan-targets.diff`. A changed one fails verification even when every hunk still applies. It also lists changed files that the build ships unpatched; that list does not fail the command. Changes elsewhere need separate review via the printed comparison link. This command leaves the pin unchanged and never executes the candidate revision. CI runs it weekly in its own job.
 2. Inspect the port in a disposable clone of the pinned source. Run the following as one shell session. The final command lists each changed file.
 
    ```sh
@@ -58,7 +75,7 @@ The port adapts the [pinned Yomitan source](scripts/yomitan.json) for Zotero’s
 
 - Added modular Zotero bootstrap host (`src/bootstrap.js`, `src/host/`, `src/core/`, `src/reader/reader-adapter.js`, bundled into `bootstrap.js`), XUL floating popup panel, settings tab integration, and `chrome.storage.local` persistence (`yomitan-storage.json`).
 - Added an in-process `chrome.*` / `Application` / `API` bridge (`src/chrome-shim.js`) and reader scanner (`src/reader-scanner.js`) for PDF, EPUB (including Shadow DOM chapters) and HTML snapshot documents.
-- Applied [the reviewed patch](patches/yomitan.patch) for `chrome://yomitan/content/` asset paths, classic Web Worker loading, direct 2D canvas media rendering, native file export / external URL handling, and `TemplateRendererProxy` iframe bridging.
+- Rewrote asset paths for `chrome://yomitan/content/` at build time, replaced `TemplateRendererProxy` with a same-origin bridge, and applied [the reviewed patch](patches/yomitan.patch) for classic Web Worker loading, direct 2D canvas media rendering and native file export / external URL handling.
 - Hid browser-extension-only settings sections in `addon/zotero-settings.css`.
 
 Reviewed against repository scripts on 2026-12-22.
