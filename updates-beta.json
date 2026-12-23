@@ -1,7 +1,19 @@
 {
   "addons": {
     "yomitan@ilyankin.github.io": {
-      "updates": []
+      "updates": [
+        {
+          "version": "0.10.0-beta.1",
+          "update_link": "https://github.com/ilyankin/zotero-yomitan/releases/download/v0.10.0-beta.1/zotero-yomitan.xpi",
+          "update_hash": "sha256:0abe459a5b4081f7a9578748f3bb6ef8e4df4d6f657c0f8a1e525ec350ec1020",
+          "applications": {
+            "zotero": {
+              "strict_min_version": "7.0",
+              "strict_max_version": "11.*"
+            }
+          }
+        }
+      ]
     }
   }
 }
