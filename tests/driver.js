@@ -2068,7 +2068,7 @@ async function exercise() {
     "PreferencePane status summary",
   );
   const openReadersWithToolbar = () =>
-    (Zotero.Reader._readers || []).filter((r) => r?._iframeWindow?.document?.querySelector(".yomitan-toolbar-button"));
+    getLiveReaders().filter((r) => r._iframeWindow.document.querySelector(".yomitan-toolbar-button"));
   const hadToolbarBeforeToggle = openReadersWithToolbar().length > 0;
   toolbarCheckbox.click();
   await waitFor(
