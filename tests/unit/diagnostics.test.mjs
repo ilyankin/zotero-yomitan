@@ -6,7 +6,44 @@ import {
   formatDiagnosticsMarkdown,
   sanitizeAnkiServerUrl,
   sanitizeDiagnosticText,
+  splitMarkdownStatuses,
+  statusTone,
 } from "../../src/core/diagnostics.js";
+
+describe("status highlighting", () => {
+  it("marks success and failure values and leaves other values neutral", () => {
+    assert.deepEqual(
+      ["OK (40 ms)", "Present (1 keys)", "Reachable (v6)", "No", "Not ready", "Error (timeout)"].map(statusTone),
+      ["good", "good", "good", "bad", "bad", "bad"],
+    );
+    assert.deepEqual(["Not checked", "Not created yet", "Disabled", "Skipped"].map(statusTone), [
+      null,
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it("splits out only the status words and preserves the report text", () => {
+    const markdown = [
+      "- **Backend Ready:** yes",
+      "- **Zotero Debug Logging:** disabled",
+      "- **Status:** error at `http://127.0.0.1:8765` — unreachable",
+      "- `Zotero.Items.get`: MISSING",
+      "- **Custom Styles:** popup `no`",
+    ].join("\n");
+    const segments = splitMarkdownStatuses(markdown);
+    assert.equal(segments.map((segment) => segment.text).join(""), markdown);
+    assert.deepEqual(
+      segments.filter((segment) => segment.tone).map(({text, tone}) => [text, tone]),
+      [
+        ["yes", "good"],
+        ["error", "bad"],
+        ["MISSING", "bad"],
+      ],
+    );
+  });
+});
 
 describe("sanitizeAnkiServerUrl", () => {
   it("strips credentials, query strings, and fragments from HTTP(S) URLs", () => {

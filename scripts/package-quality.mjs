@@ -165,7 +165,7 @@ export function verifySize(files) {
       "popup-preview.js": 1500000,
       "search.js": 1600000,
       "info.js": 1900000,
-      "diagnostics.js": 40000,
+      "diagnostics.js": 45000,
       "reader-scanner.js": 260000,
       "template-renderer.js": 1050000,
       "dictionary-worker.js": 1500000,

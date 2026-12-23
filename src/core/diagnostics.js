@@ -88,6 +88,42 @@ export function buildIssueReportUrl(homepageUrl) {
   }
 }
 
+const GOOD_STATUS = /^(?:yes|ready|ok|present|reachable|pass)\b/i;
+const BAD_STATUS = /^(?:no|not ready|error|unconfigured|missing)\b/i;
+const MARKDOWN_STATUS =
+  /^(- (?:\*\*(?:Yomitan Enabled|Backend Ready|Dictionary DB|Search Pipeline|Template Renderer|Storage File|Status):\*\*|`Zotero\.[\w.]+`:) )(yes|no|ready|not ready|ok|error|present|unconfigured|reachable|PASS|MISSING)\b/gm;
+
+/**
+ * Whether a status value reports success or failure; other values are neutral.
+ *
+ * @param {string} value
+ * @returns {"good" | "bad" | null}
+ */
+export function statusTone(value) {
+  if (GOOD_STATUS.test(value)) return "good";
+  return BAD_STATUS.test(value) ? "bad" : null;
+}
+
+/**
+ * Split the Markdown report around its status words so the page can colour
+ * them. The segments concatenate back to the original text.
+ *
+ * @param {string} markdown
+ * @returns {Array<{text: string, tone: "good" | "bad" | null}>}
+ */
+export function splitMarkdownStatuses(markdown) {
+  /** @type {Array<{text: string, tone: "good" | "bad" | null}>} */
+  const segments = [];
+  let end = 0;
+  for (const match of markdown.matchAll(MARKDOWN_STATUS)) {
+    const start = match.index + match[1].length;
+    segments.push({text: markdown.slice(end, start), tone: null}, {text: match[2], tone: statusTone(match[2])});
+    end = start + match[2].length;
+  }
+  segments.push({text: markdown.slice(end), tone: null});
+  return segments;
+}
+
 /**
  * Format a collected diagnostics report into sanitized Markdown suitable for
  * pasting into a GitHub issue. Review the result before publishing.

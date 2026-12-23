@@ -1740,6 +1740,40 @@ async function exercise() {
     !diagnosticsMarkdown.includes("alice") &&
     !diagnosticsMarkdown.includes("secret-test-key"),
   );
+  // Clicking the report moves focus there, so Select All covers the report rather than the whole page.
+  const reportEl = diagWin.document.getElementById("diag-markdown");
+  reportEl.scrollIntoView({block: "start"});
+  await sleep(100);
+  const reportRect = reportEl.getBoundingClientRect();
+  for (const type of ["mousedown", "mouseup"]) {
+    const [x, y] = [reportRect.left + 40, reportRect.top + 40];
+    // Gecko 144 moved synthetic mouse events from windowUtils to the window.
+    if (diagWin.synthesizeMouseEvent) diagWin.synthesizeMouseEvent(type, x, y, {button: 0, clickCount: 1});
+    else diagWin.windowUtils.sendMouseEvent(type, x, y, 0, 1, 0);
+  }
+  const tip = Components.classes["@mozilla.org/text-input-processor;1"].createInstance(
+    Components.interfaces.nsITextInputProcessor,
+  );
+  if (!tip.beginInputTransactionForTests(diagWin)) throw new Error("Cannot send keys to the diagnostics tab");
+  const isMac = Zotero.isMac;
+  const modifier = new diagWin.KeyboardEvent("", {
+    key: isMac ? "Meta" : "Control",
+    code: isMac ? "MetaLeft" : "ControlLeft",
+  });
+  const keyA = new diagWin.KeyboardEvent("", {key: "a", code: "KeyA", keyCode: diagWin.KeyboardEvent.DOM_VK_A});
+  tip.keydown(modifier);
+  tip.keydown(keyA);
+  tip.keyup(keyA);
+  tip.keyup(modifier);
+  await sleep(100);
+  const selected = diagWin.getSelection().toString().trim();
+  if (selected !== diagnosticsMarkdown.trim()) {
+    throw new Error(`Select All after clicking the report selected ${selected.length} chars: ${selected.slice(0, 80)}`);
+  }
+  diagWin.getSelection().removeAllRanges();
+  for (const id of ["diag-markdown", "diag-apis"]) {
+    if (!diagWin.document.querySelector(`#${id} .diag-good`)) throw new Error("No highlighted status in " + id);
+  }
   const detailsCheckbox = diagWin.document.getElementById("diag-details");
   const privateValues = ["alice", "secret.pdf", "secret-test-key", "Test Dictionary", "driver@zotero.local"];
   const isPrivate = (markdown) => privateValues.every((value) => !markdown.includes(value));

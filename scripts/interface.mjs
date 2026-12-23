@@ -286,6 +286,11 @@ export function collectPageSelectors(page, html, css, modals, displayTemplates =
       }
     }
 
+    if (page === "diagnostics") {
+      // Status tones are assigned at runtime, so the static page has no element with them.
+      doc.body.insertAdjacentHTML("beforeend", '<span class="diag-good"></span><span class="diag-bad"></span>');
+    }
+
     for (const selector of extractCssSelectors(css)) {
       record(selector, doc.querySelectorAll(selector).length, {
         min: 1,

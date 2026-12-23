@@ -122,6 +122,24 @@ body {
   margin-top: 8px;
 }
 
+.diag-good {
+  color: #1a7f37;
+}
+
+.diag-bad {
+  color: #cf222e;
+}
+
+@media (prefers-color-scheme: dark) {
+  .diag-good {
+    color: #4ac26b;
+  }
+
+  .diag-bad {
+    color: #ff7b72;
+  }
+}
+
 .diag-markdown {
   margin: 0;
   padding: 12px;

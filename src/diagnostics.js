@@ -1,11 +1,26 @@
 import {installWindowErrorCapture, resolveHost} from "./chrome-shim.js";
-import {buildIssueReportUrl, formatBytes, formatDiagnosticsMarkdown} from "./core/diagnostics.js";
+import {
+  buildIssueReportUrl,
+  formatBytes,
+  formatDiagnosticsMarkdown,
+  splitMarkdownStatuses,
+  statusTone,
+} from "./core/diagnostics.js";
+
+/**
+ * @param {HTMLElement} el
+ * @param {"good" | "bad" | null} tone
+ */
+function applyTone(el, tone) {
+  if (tone) el.className = `diag-${tone}`;
+}
 
 /**
  * @param {HTMLElement | null} listEl
  * @param {Array<[string, string]>} rows
+ * @param {string[]} [statusLabels] Labels of the rows whose value reports success or failure.
  */
-function renderDefinitionList(listEl, rows) {
+function renderDefinitionList(listEl, rows, statusLabels = []) {
   if (!listEl) return;
   const frag = document.createDocumentFragment();
   for (const [label, value] of rows) {
@@ -13,6 +28,7 @@ function renderDefinitionList(listEl, rows) {
     dt.textContent = label;
     const dd = document.createElement("dd");
     dd.textContent = value;
+    if (statusLabels.includes(label)) applyTone(dd, statusTone(value));
     frag.append(dt, dd);
   }
   listEl.replaceChildren(frag);
@@ -21,13 +37,15 @@ function renderDefinitionList(listEl, rows) {
 /**
  * @param {HTMLElement | null} listEl
  * @param {string[]} items
+ * @param {(text: string) => "good" | "bad" | null} [toneOf]
  */
-function renderBulletList(listEl, items) {
+function renderBulletList(listEl, items, toneOf) {
   if (!listEl) return;
   const frag = document.createDocumentFragment();
   for (const text of items) {
     const li = document.createElement("li");
     li.textContent = text;
+    if (toneOf) applyTone(li, toneOf(text));
     frag.append(li);
   }
   listEl.replaceChildren(frag);
@@ -124,6 +142,22 @@ function applyLocalization(host) {
   }
 }
 
+/**
+ * @param {HTMLElement | null} markdownEl
+ * @param {string} markdown
+ */
+function renderMarkdown(markdownEl, markdown) {
+  markdownEl?.replaceChildren(
+    ...splitMarkdownStatuses(markdown).map(({text, tone}) => {
+      if (!tone) return text;
+      const span = document.createElement("span");
+      applyTone(span, tone);
+      span.textContent = text;
+      return span;
+    }),
+  );
+}
+
 /** @param {import("../types/runtime.js").DiagnosticsReport} report */
 function renderReport(report) {
   const env = report.environment;
@@ -139,7 +173,7 @@ function renderReport(report) {
   if (env.upstreamRevision) {
     envRows.splice(1, 0, ["Upstream", env.upstreamRevision]);
   }
-  renderDefinitionList(document.getElementById("diag-env"), envRows);
+  renderDefinitionList(document.getElementById("diag-env"), envRows, ["Enabled"]);
 
   const storageSize =
     report.backend.storageExists && typeof report.backend.storageBytes === "number"
@@ -176,7 +210,13 @@ function renderReport(report) {
       typeof report.backend.idbQuotaBytes === "number" ? ` / ${formatBytes(report.backend.idbQuotaBytes)}` : "";
     backendRows.splice(5, 0, ["IndexedDB", `${formatBytes(report.backend.idbUsageBytes)}${quota}`]);
   }
-  renderDefinitionList(document.getElementById("diag-backend"), backendRows);
+  renderDefinitionList(document.getElementById("diag-backend"), backendRows, [
+    "Ready",
+    "Dictionary DB",
+    "Search Pipeline",
+    "Template Renderer",
+    "Storage",
+  ]);
 
   const enabledDictCount = report.dictionaries.filter((d) => d.enabled).length;
   renderBulletList(
@@ -214,7 +254,7 @@ function renderReport(report) {
   ]);
   if (report.anki.server) ankiRows.push(["Server", report.anki.server]);
   if (report.anki.error) ankiRows.push(["Error", report.anki.error]);
-  renderDefinitionList(document.getElementById("diag-anki"), ankiRows);
+  renderDefinitionList(document.getElementById("diag-anki"), ankiRows, ["Status", "Error"]);
 
   const audioSources = [];
   if (report.audio.enableDefaultSources) audioSources.push("default");
@@ -247,6 +287,7 @@ function renderReport(report) {
   renderBulletList(
     document.getElementById("diag-apis"),
     report.apis.map((api) => `${api.available ? "PASS" : "MISSING"}  ${api.name}`),
+    statusTone,
   );
 
   renderBulletList(
@@ -259,6 +300,7 @@ function renderReport(report) {
   renderBulletList(
     document.getElementById("diag-errors"),
     report.recentErrors.length > 0 ? report.recentErrors : ["No recent errors recorded"],
+    report.recentErrors.length > 0 ? () => "bad" : undefined,
   );
 }
 
@@ -298,9 +340,18 @@ async function init() {
     lastReport = report;
     lastMarkdown = formatDiagnosticsMarkdown(lastReport, {includeDetails});
     renderReport(lastReport);
-    if (markdownEl) markdownEl.textContent = lastMarkdown;
+    renderMarkdown(markdownEl, lastMarkdown);
     return report;
   }
+
+  // Select All inside the focused report card selects the report, not the whole page.
+  document.getElementById("diag-report")?.addEventListener("keydown", (event) => {
+    // The physical key covers non-Latin layouts, where `key` is not "a".
+    const isA = event.key.toLowerCase() === "a" || (event.code === "KeyA" && !/^[a-z]$/i.test(event.key));
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || !isA || !markdownEl) return;
+    event.preventDefault();
+    window.getSelection()?.selectAllChildren(markdownEl);
+  });
 
   detailsInput?.addEventListener("change", () => {
     lastMarkdown = "";
